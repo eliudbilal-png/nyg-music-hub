@@ -2889,15 +2889,17 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           const preview3 = String(data?.preview_3_url || '').trim();
           const price = Number(data?.price_tsh);
           const fullVideoUrl = String(data?.full_video_url || '').trim();
-          const urls = [coverUrl, preview1, preview2, preview3, fullVideoUrl];
           const validHttps = value => {
             try { return new URL(value).protocol === 'https:'; }
             catch { return false; }
           };
+          const validStreamId = value => /^[a-f0-9]{32}$/i.test(value);
           if (!title || title.length > 200 || !description || description.length > 5000 ||
               !Number.isSafeInteger(price) || price < 1 || price > 100000000 ||
-              urls.some(value => !validHttps(value))) {
-            return reply({ error: 'Kagua jina, maelezo, bei na link zote. Link lazima ziwe HTTPS.' }, 400);
+              !validHttps(coverUrl) || !validStreamId(preview1) ||
+              !validStreamId(preview2) || !validStreamId(preview3) ||
+              (fullVideoUrl && !validStreamId(fullVideoUrl))) {
+            return reply({ error: 'Kagua jina, maelezo, bei na taarifa za video. Poster lazima iwe HTTPS URL; video ziwe Cloudflare Stream IDs za herufi/namba 32.' }, 400);
           }
           const saved = await env.DB.prepare(`
             INSERT INTO nyg_films
@@ -2920,16 +2922,18 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           const preview3 = String(data?.preview_3_url || '').trim();
           const price = Number(data?.price_tsh);
           const fullVideoUrl = String(data?.full_video_url || '').trim();
-          const urls = [coverUrl, preview1, preview2, preview3, fullVideoUrl];
           const validHttps = value => {
             try { return new URL(value).protocol === 'https:'; }
             catch { return false; }
           };
+          const validStreamId = value => /^[a-f0-9]{32}$/i.test(value);
           if (!Number.isSafeInteger(id) || id < 1 || !title || title.length > 200 ||
               !description || description.length > 5000 ||
               !Number.isSafeInteger(price) || price < 1 || price > 100000000 ||
-              urls.some(value => !validHttps(value))) {
-            return reply({ error: 'Kagua taarifa za filamu. Link lazima ziwe HTTPS.' }, 400);
+              !validHttps(coverUrl) || !validStreamId(preview1) ||
+              !validStreamId(preview2) || !validStreamId(preview3) ||
+              (fullVideoUrl && !validStreamId(fullVideoUrl))) {
+            return reply({ error: 'Kagua taarifa za filamu. Poster lazima iwe HTTPS URL; video ziwe Cloudflare Stream IDs za herufi/namba 32.' }, 400);
           }
           const updated = await env.DB.prepare(`
             UPDATE nyg_films
@@ -2958,8 +2962,9 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
             `).bind(id).first();
             if (!film) return reply({ error: 'Filamu haijapatikana.' }, 404);
             if (!film.cover_url || !film.preview_1_url || !film.preview_2_url ||
-                !film.preview_3_url || !film.full_video_url || Number(film.price_tsh) < 1) {
-              return reply({ error: 'Kabla ya kuchapisha, jaza cover, vipande vyote 3, bei na link ya filamu kamili.' }, 400);
+                !film.preview_3_url || !/^[a-f0-9]{32}$/i.test(film.full_video_url || '') ||
+                Number(film.price_tsh) < 1) {
+              return reply({ error: 'Kabla ya kuchapisha, jaza poster, Video IDs zote 3, bei na Video ID ya filamu kamili.' }, 400);
             }
           }
           const changed = await env.DB.prepare(`
