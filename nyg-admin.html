@@ -1184,21 +1184,42 @@ async function loadFilmOrdersAdminList() {
       statusButton.style.background = order.payment_status === 'paid' ? '#475569' : '#15803d';
       statusButton.addEventListener('click', async () => {
         const next = order.payment_status === 'paid' ? 'pending' : 'paid';
-        const prompt = next === 'paid'
-          ? 'Je, umethibitisha muamala huu kwenye simu yako?'
-          : 'Unataka kurudisha oda hii kuwa PENDING?';
-        if (!confirm(prompt)) return;
+        if (next === 'paid' && !confirm('Je, umethibitisha muamala huu kwenye simu yako?')) return;
+        if (next === 'pending' && !confirm('Unataka kurudisha oda hii kuwa PENDING?')) return;
+        let premiumLink = '';
+        let waWindow = null;
+        if (next === 'paid') {
+          premiumLink = window.prompt(
+            'Bandika HTTPS playback link ya filamu hii (Cloudflare Stream signed link). Link hii ndiyo itakayotumwa kwa mteja:',
+            order.premium_link || ''
+          );
+          if (!premiumLink) return;
+          try {
+            if (new URL(premiumLink).protocol !== 'https:') throw new Error();
+          } catch {
+            alert('Link lazima ianze na https://');
+            return;
+          }
+          waWindow = window.open('about:blank', '_blank');
+        }
         statusButton.disabled = true;
         try {
           const res = await fetch('/api/films/admin/order-status', {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: order.id, payment_status: next })
+            body: JSON.stringify({ id: order.id, payment_status: next, premium_link: premiumLink })
           });
           const result = await res.json().catch(() => ({}));
           if (!res.ok || result.success !== true) {
+            if (waWindow) waWindow.close();
             throw new Error(result.error || 'Imeshindikana kubadilisha hali ya malipo.');
+          }
+          if (next === 'paid' && result.whatsapp_url) {
+            if (waWindow) waWindow.location.href = result.whatsapp_url;
+            else window.location.href = result.whatsapp_url;
+          } else if (waWindow) {
+            waWindow.close();
           }
           await loadFilmOrdersAdminList();
         } catch (error) {
