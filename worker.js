@@ -2831,6 +2831,160 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
       }
     }  
       
+
+    // NYG FILM - ADMIN API
+    const filmAdminPaths = [
+      '/api/films/admin/list',
+      '/api/films/admin/create',
+      '/api/films/admin/update',
+      '/api/films/admin/status',
+      '/api/films/admin/delete'
+    ];
+    if (filmAdminPaths.includes(path)) {
+      if (!(await sessionValid(request, env))) {
+        return reply({ error: 'Tafadhali ingia kama admin.' }, 401);
+      }
+      if (!env.DB) {
+        return reply({ error: 'NYG FILM database haijaunganishwa.' }, 503);
+      }
+
+      try {
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS nyg_films (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            description TEXT NOT NULL,
+            cover_url TEXT NOT NULL,
+            preview_1_url TEXT NOT NULL,
+            preview_2_url TEXT NOT NULL,
+            preview_3_url TEXT NOT NULL,
+            price_tsh INTEGER NOT NULL,
+            full_video_url TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+          )
+        `).run();
+
+        if (path === '/api/films/admin/list' && method === 'GET') {
+          const result = await env.DB.prepare(`
+            SELECT id, title, description, cover_url,
+                   preview_1_url, preview_2_url, preview_3_url,
+                   price_tsh, full_video_url, status, created_at, updated_at
+            FROM nyg_films
+            ORDER BY id DESC
+            LIMIT 200
+          `).all();
+          return reply({ success: true, films: result.results || [] });
+        }
+
+        if (path === '/api/films/admin/create' && method === 'POST') {
+          if (!sameOrigin(request, url)) return reply({ error: 'Forbidden origin' }, 403);
+          const data = await request.json().catch(() => null);
+          const title = String(data?.title || '').trim();
+          const description = String(data?.description || '').trim();
+          const coverUrl = String(data?.cover_url || '').trim();
+          const preview1 = String(data?.preview_1_url || '').trim();
+          const preview2 = String(data?.preview_2_url || '').trim();
+          const preview3 = String(data?.preview_3_url || '').trim();
+          const price = Number(data?.price_tsh);
+          const fullVideoUrl = String(data?.full_video_url || '').trim();
+          const urls = [coverUrl, preview1, preview2, preview3, fullVideoUrl];
+          const validHttps = value => {
+            try { return new URL(value).protocol === 'https:'; }
+            catch { return false; }
+          };
+          if (!title || title.length > 200 || !description || description.length > 5000 ||
+              !Number.isSafeInteger(price) || price < 1 || price > 100000000 ||
+              urls.some(value => !validHttps(value))) {
+            return reply({ error: 'Kagua jina, maelezo, bei na link zote. Link lazima ziwe HTTPS.' }, 400);
+          }
+          const saved = await env.DB.prepare(`
+            INSERT INTO nyg_films
+              (title, description, cover_url, preview_1_url, preview_2_url,
+               preview_3_url, price_tsh, full_video_url, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft')
+          `).bind(title, description, coverUrl, preview1, preview2, preview3, price, fullVideoUrl).run();
+          return reply({ success: true, film_id: saved.meta.last_row_id }, 201);
+        }
+
+        if (path === '/api/films/admin/update' && method === 'POST') {
+          if (!sameOrigin(request, url)) return reply({ error: 'Forbidden origin' }, 403);
+          const data = await request.json().catch(() => null);
+          const id = Number(data?.id);
+          const title = String(data?.title || '').trim();
+          const description = String(data?.description || '').trim();
+          const coverUrl = String(data?.cover_url || '').trim();
+          const preview1 = String(data?.preview_1_url || '').trim();
+          const preview2 = String(data?.preview_2_url || '').trim();
+          const preview3 = String(data?.preview_3_url || '').trim();
+          const price = Number(data?.price_tsh);
+          const fullVideoUrl = String(data?.full_video_url || '').trim();
+          const urls = [coverUrl, preview1, preview2, preview3, fullVideoUrl];
+          const validHttps = value => {
+            try { return new URL(value).protocol === 'https:'; }
+            catch { return false; }
+          };
+          if (!Number.isSafeInteger(id) || id < 1 || !title || title.length > 200 ||
+              !description || description.length > 5000 ||
+              !Number.isSafeInteger(price) || price < 1 || price > 100000000 ||
+              urls.some(value => !validHttps(value))) {
+            return reply({ error: 'Kagua taarifa za filamu. Link lazima ziwe HTTPS.' }, 400);
+          }
+          const updated = await env.DB.prepare(`
+            UPDATE nyg_films
+            SET title = ?, description = ?, cover_url = ?,
+                preview_1_url = ?, preview_2_url = ?, preview_3_url = ?,
+                price_tsh = ?, full_video_url = ?, updated_at = datetime('now')
+            WHERE id = ?
+          `).bind(title, description, coverUrl, preview1, preview2, preview3, price, fullVideoUrl, id).run();
+          if (!updated.meta.changes) return reply({ error: 'Filamu haijapatikana.' }, 404);
+          return reply({ success: true, film_id: id });
+        }
+
+        if (path === '/api/films/admin/status' && method === 'POST') {
+          if (!sameOrigin(request, url)) return reply({ error: 'Forbidden origin' }, 403);
+          const data = await request.json().catch(() => null);
+          const id = Number(data?.id);
+          const status = String(data?.status || '');
+          if (!Number.isSafeInteger(id) || id < 1 || !['draft', 'published'].includes(status)) {
+            return reply({ error: 'Taarifa za hali ya filamu si sahihi.' }, 400);
+          }
+          if (status === 'published') {
+            const film = await env.DB.prepare(`
+              SELECT id, cover_url, preview_1_url, preview_2_url, preview_3_url,
+                     price_tsh, full_video_url
+              FROM nyg_films WHERE id = ?
+            `).bind(id).first();
+            if (!film) return reply({ error: 'Filamu haijapatikana.' }, 404);
+            if (!film.cover_url || !film.preview_1_url || !film.preview_2_url ||
+                !film.preview_3_url || !film.full_video_url || Number(film.price_tsh) < 1) {
+              return reply({ error: 'Kabla ya kuchapisha, jaza cover, vipande vyote 3, bei na link ya filamu kamili.' }, 400);
+            }
+          }
+          const changed = await env.DB.prepare(`
+            UPDATE nyg_films SET status = ?, updated_at = datetime('now')
+            WHERE id = ?
+          `).bind(status, id).run();
+          if (!changed.meta.changes) return reply({ error: 'Filamu haijapatikana.' }, 404);
+          return reply({ success: true, status });
+        }
+
+        if (path === '/api/films/admin/delete' && method === 'POST') {
+          if (!sameOrigin(request, url)) return reply({ error: 'Forbidden origin' }, 403);
+          const data = await request.json().catch(() => null);
+          const id = Number(data?.id);
+          if (!Number.isSafeInteger(id) || id < 1) return reply({ error: 'Namba ya filamu si sahihi.' }, 400);
+          const deleted = await env.DB.prepare('DELETE FROM nyg_films WHERE id = ?').bind(id).run();
+          if (!deleted.meta.changes) return reply({ error: 'Filamu haijapatikana.' }, 404);
+          return reply({ success: true, film_id: id });
+        }
+      } catch (error) {
+        console.error('NYG FILM admin API error:', error);
+        return reply({ error: 'Hitilafu imetokea kwenye usimamizi wa NYG FILM.' }, 500);
+      }
+    }
+
     // NYG JOBS - ADMIN LIST
     if (path === '/api/jobs/admin/list' && method === 'GET') {
       if (!env.JOBS_DB) {
