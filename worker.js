@@ -3110,17 +3110,19 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
         if (!/^[a-f0-9]{32}$/i.test(videoId)) {
           return reply({ error: 'Video ya filamu haijawekwa vizuri. Wasiliana na NYG FILM.' }, 503);
         }
-        if (!env.CF_ACCOUNT_ID || !env.CF_STREAM_API_TOKEN) {
+        const cfAccountId = env.CF_ACCOUNT_ID || 'a474a3c4720e5c245ddd46716d42e679';
+        const cfStreamToken = env.NYG_FILM_STREAM_TOKEN || env.CF_STREAM_API_TOKEN;
+        if (!cfStreamToken) {
           return reply({ error: 'Huduma ya playback haijakamilishwa. Wasiliana na NYG FILM.' }, 503);
         }
         const tokenResponse = await fetch(
           'https://api.cloudflare.com/client/v4/accounts/' +
-            encodeURIComponent(env.CF_ACCOUNT_ID) + '/stream/' +
+            encodeURIComponent(cfAccountId) + '/stream/' +
             encodeURIComponent(videoId) + '/token',
           {
             method: 'POST',
             headers: {
-              'Authorization': 'Bearer ' + env.CF_STREAM_API_TOKEN,
+              'Authorization': 'Bearer ' + cfStreamToken,
               'Content-Type': 'application/json'
             },
             body: JSON.stringify({
