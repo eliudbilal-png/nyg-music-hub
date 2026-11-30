@@ -205,6 +205,48 @@
 <hr>
 
 
+
+    <hr>
+    <h3>NYG FILM — USIMAMIZI WA FILAMU</h3>
+    <p>Ongeza filamu, weka bei yake, viungo vya vipande vitatu vya bure na kiungo cha filamu kamili. Filamu huhifadhiwa kama Draft kwanza.</p>
+
+    <form id="filmForm">
+      <label for="filmTitle">JINA LA FILAMU</label>
+      <input id="filmTitle" type="text" maxlength="200" required>
+
+      <label for="filmDescription">MAELEZO YA FILAMU</label>
+      <textarea id="filmDescription" rows="4" maxlength="5000" required></textarea>
+
+      <label for="filmCoverUrl">LINK YA POSTER / COVER (HTTPS)</label>
+      <input id="filmCoverUrl" type="url" placeholder="https://..." required>
+
+      <label for="filmPreview1">LINK YA KIPANDE CHA BURE 1</label>
+      <input id="filmPreview1" type="url" placeholder="https://..." required>
+
+      <label for="filmPreview2">LINK YA KIPANDE CHA BURE 2</label>
+      <input id="filmPreview2" type="url" placeholder="https://..." required>
+
+      <label for="filmPreview3">LINK YA KIPANDE CHA BURE 3</label>
+      <input id="filmPreview3" type="url" placeholder="https://..." required>
+
+      <label for="filmPrice">BEI YA FILAMU (TSh)</label>
+      <input id="filmPrice" type="number" min="1" max="100000000" step="1" required>
+
+      <label for="filmFullVideoUrl">LINK YA FILAMU KAMILI (PRIVATE)</label>
+      <input id="filmFullVideoUrl" type="url" placeholder="https://..." required>
+
+      <p>Kiungo cha filamu kamili kitaonekana kwa admin tu. Hakutakuwa na kitufe cha kupakua filamu kwenye website.</p>
+      <button type="submit" id="saveFilmButton">HIFADHI FILAMU KAMA DRAFT</button>
+      <button type="button" id="cancelFilmEditButton" hidden>GHAIRI MAREKEBISHO</button>
+      <p id="filmMessage" role="status" aria-live="polite"></p>
+    </form>
+
+    <h3>FILAMU ZILIZOHIFADHIWA</h3>
+    <button type="button" id="refreshFilmsButton">ONYESHA / SASISHA FILAMU</button>
+    <p id="filmsListMessage" role="status"></p>
+    <div id="filmsList"></div>
+    <hr>
+
     <h3>FURSA ZA KAZI</h3>
     <p>Matangazo ya kazi na maombi ya waombaji.</p>
     
@@ -296,7 +338,7 @@
     dashboard.hidden = !authenticated;
     code.value = '';
     message.textContent = '';
-    if (authenticated) loadPuzzleSettings();
+    if (authenticated) { loadPuzzleSettings(); loadFilmsAdminList(); }
   }
 
   async function loadPuzzleSettings() {
@@ -1001,6 +1043,181 @@ document.getElementById('saveJobButton').textContent = 'HIFADHI MAREKEBISHO';
 
 document.getElementById('refreshJobsButton')
   .addEventListener('click', loadJobsAdminList);
+
+
+
+document.getElementById('filmForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = document.getElementById('saveFilmButton');
+  const status = document.getElementById('filmMessage');
+  const value = id => document.getElementById(id).value.trim();
+  const editingId = form.dataset.editingId || '';
+  const payload = {
+    title: value('filmTitle'),
+    description: value('filmDescription'),
+    cover_url: value('filmCoverUrl'),
+    preview_1_url: value('filmPreview1'),
+    preview_2_url: value('filmPreview2'),
+    preview_3_url: value('filmPreview3'),
+    price_tsh: Number(value('filmPrice')),
+    full_video_url: value('filmFullVideoUrl')
+  };
+
+  button.disabled = true;
+  status.textContent = 'Inahifadhi taarifa za filamu...';
+  try {
+    const response = await fetch(
+      editingId ? '/api/films/admin/update' : '/api/films/admin/create',
+      {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editingId ? { ...payload, id: Number(editingId) } : payload)
+      }
+    );
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.success !== true) {
+      throw new Error(result.error || 'Imeshindikana kuhifadhi filamu.');
+    }
+    form.reset();
+    form.dataset.editingId = '';
+    button.textContent = 'HIFADHI FILAMU KAMA DRAFT';
+    document.getElementById('cancelFilmEditButton').hidden = true;
+    status.textContent = editingId
+      ? 'Mabadiliko ya filamu #' + editingId + ' yamehifadhiwa.'
+      : 'Filamu imehifadhiwa kama Draft. Namba: ' + result.film_id;
+    await loadFilmsAdminList();
+  } catch (error) {
+    status.textContent = error.message || 'Hitilafu imetokea.';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.getElementById('cancelFilmEditButton').addEventListener('click', () => {
+  const form = document.getElementById('filmForm');
+  form.reset();
+  form.dataset.editingId = '';
+  document.getElementById('saveFilmButton').textContent = 'HIFADHI FILAMU KAMA DRAFT';
+  document.getElementById('cancelFilmEditButton').hidden = true;
+  document.getElementById('filmMessage').textContent = 'Marekebisho yameghairiwa.';
+});
+
+document.getElementById('refreshFilmsButton')
+  .addEventListener('click', loadFilmsAdminList);
+
+async function loadFilmsAdminList() {
+  const list = document.getElementById('filmsList');
+  const message = document.getElementById('filmsListMessage');
+  list.replaceChildren();
+  message.textContent = 'Inasoma filamu...';
+  try {
+    const response = await fetch('/api/films/admin/list', {
+      credentials: 'same-origin',
+      cache: 'no-store'
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.success !== true) {
+      throw new Error(result.error || 'Imeshindikana kusoma filamu.');
+    }
+    const films = result.films || [];
+    message.textContent = 'Jumla ya filamu: ' + films.length;
+    if (!films.length) {
+      message.textContent = 'Bado hakuna filamu zilizohifadhiwa.';
+      return;
+    }
+
+    for (const film of films) {
+      const card = document.createElement('div');
+      card.style.cssText = 'border:1px solid #6485a8;padding:12px;margin:12px 0;border-radius:8px;';
+      const title = document.createElement('h4');
+      title.textContent = '#' + film.id + ' — ' + film.title;
+      const details = document.createElement('p');
+      details.textContent = 'BEI: TSh ' + Number(film.price_tsh).toLocaleString('en-US') +
+        ' | HALI: ' + (film.status === 'published' ? 'PUBLISHED' : 'DRAFT');
+      const previews = document.createElement('p');
+      previews.textContent = 'Vipande vya bure: ' +
+        [film.preview_1_url, film.preview_2_url, film.preview_3_url].filter(Boolean).length + '/3';
+      card.append(title, details, previews);
+
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.textContent = 'EDIT FILAMU';
+      edit.style.background = '#2563eb';
+      edit.addEventListener('click', () => {
+        document.getElementById('filmTitle').value = film.title || '';
+        document.getElementById('filmDescription').value = film.description || '';
+        document.getElementById('filmCoverUrl').value = film.cover_url || '';
+        document.getElementById('filmPreview1').value = film.preview_1_url || '';
+        document.getElementById('filmPreview2').value = film.preview_2_url || '';
+        document.getElementById('filmPreview3').value = film.preview_3_url || '';
+        document.getElementById('filmPrice').value = film.price_tsh || '';
+        document.getElementById('filmFullVideoUrl').value = film.full_video_url || '';
+        document.getElementById('filmForm').dataset.editingId = String(film.id);
+        document.getElementById('saveFilmButton').textContent = 'HIFADHI MAREKEBISHO';
+        document.getElementById('cancelFilmEditButton').hidden = false;
+        document.getElementById('filmForm').scrollIntoView({ behavior: 'smooth' });
+      });
+      card.appendChild(edit);
+
+      const statusButton = document.createElement('button');
+      statusButton.type = 'button';
+      statusButton.textContent = film.status === 'published' ? 'RUDISHA DRAFT' : 'CHAPISHA FILAMU';
+      statusButton.style.background = '#15803d';
+      statusButton.addEventListener('click', async () => {
+        const nextStatus = film.status === 'published' ? 'draft' : 'published';
+        const prompt = nextStatus === 'published'
+          ? 'Chapisha filamu hii? Hakikisha cover, vipande vyote 3, bei na link ya filamu kamili viko sahihi.'
+          : 'Rudisha filamu hii kwenye Draft?';
+        if (!confirm(prompt)) return;
+        statusButton.disabled = true;
+        try {
+          const res = await fetch('/api/films/admin/status', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: film.id, status: nextStatus })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.success !== true) throw new Error(data.error || 'Imeshindikana kubadilisha hali.');
+          await loadFilmsAdminList();
+        } catch (error) {
+          message.textContent = error.message || 'Hitilafu imetokea.';
+          statusButton.disabled = false;
+        }
+      });
+      card.appendChild(statusButton);
+
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'FUTA FILAMU';
+      remove.style.background = '#b91c1c';
+      remove.addEventListener('click', async () => {
+        if (!confirm('Unataka kufuta kabisa filamu #' + film.id + '?')) return;
+        remove.disabled = true;
+        try {
+          const res = await fetch('/api/films/admin/delete', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: film.id })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.success !== true) throw new Error(data.error || 'Imeshindikana kufuta filamu.');
+          await loadFilmsAdminList();
+        } catch (error) {
+          message.textContent = error.message || 'Hitilafu imetokea.';
+          remove.disabled = false;
+        }
+      });
+      card.appendChild(remove);
+      list.appendChild(card);
+    }
+  } catch (error) {
+    message.textContent = error.message || 'Hitilafu imetokea.';
+  }
+}
 
 
   checkSession();
