@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="sw">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>NYG FILM — Tazama Filamu</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#07111f;color:#f8fafc;font-family:Arial,sans-serif;min-height:100vh;display:flex;flex-direction:column}
+header,footer{padding:18px;text-align:center;background:#030b14}header strong{font-size:22px;letter-spacing:2px}header span{color:#e34b5c}
+main{width:min(100% - 28px,900px);margin:34px auto;flex:1}
+.panel{background:#102641;border:1px solid #315575;border-radius:14px;padding:22px;text-align:center}
+h1{font-size:23px;margin:0 0 16px}p{color:#c4d2e1;line-height:1.6}
+.player{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden;margin-top:18px}
+iframe{width:100%;height:100%;border:0;position:absolute;inset:0}
+.error{color:#fecaca}.hidden{display:none}
+a{color:#b9d7f4}
+</style>
+</head>
+<body>
+<header><strong>NYG <span>FILM</span></strong></header>
+<main><section class="panel">
+<h1 id="heading">Tunafungua filamu yako...</h1>
+<p id="message">Tafadhali subiri kidogo.</p>
+<div id="player" class="player hidden"></div>
+</section></main>
+<footer>NYG GROUP SONGEA • Songea, Tanzania</footer>
+<script>
+(async()=>{
+ const heading=document.getElementById('heading');
+ const message=document.getElementById('message');
+ const player=document.getElementById('player');
+ const code=new URLSearchParams(location.search).get('code')||'';
+ if(!code){heading.textContent='Link haijakamilika';message.className='error';message.textContent='Hakuna namba ya oda kwenye link hii.';return;}
+ try{
+  const response=await fetch('/api/films/watch?code='+encodeURIComponent(code),{credentials:'same-origin',cache:'no-store'});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||data.success!==true)throw new Error(data.error||'Imeshindikana kufungua filamu.');
+  heading.textContent=data.title||'Filamu yako';
+  message.textContent='Una ruhusa ya kutazama filamu hii ndani ya siku 10 tangu malipo kuthibitishwa.';
+  const frame=document.createElement('iframe');
+  frame.src=data.iframe_url;
+  frame.title='NYG FILM — '+(data.title||'Filamu');
+  frame.allow='accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;';
+  frame.allowFullscreen=true;
+  frame.referrerPolicy='strict-origin-when-cross-origin';
+  player.appendChild(frame);player.classList.remove('hidden');
+ }catch(error){heading.textContent='Filamu haipatikani';message.className='error';message.textContent=error.message;}
+})();
+</script>
+</body>
+</html>
