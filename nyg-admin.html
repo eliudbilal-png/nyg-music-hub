@@ -208,7 +208,7 @@
 
     <hr>
     <h3>NYG FILM — USIMAMIZI WA FILAMU</h3>
-    <p>Ongeza filamu, weka bei yake, viungo vya vipande vitatu vya bure na kiungo cha filamu kamili. Filamu huhifadhiwa kama Draft kwanza.</p>
+    <p>Weka poster URL na Cloudflare Stream Video IDs za vipande vitatu vya bure. Full Film ID itaongezwa filamu kamili ikishapakiwa. Filamu huhifadhiwa kama Draft kwanza.</p>
 
     <form id="filmForm">
       <label for="filmTitle">JINA LA FILAMU</label>
@@ -220,22 +220,22 @@
       <label for="filmCoverUrl">LINK YA POSTER / COVER (HTTPS)</label>
       <input id="filmCoverUrl" type="url" placeholder="https://..." required>
 
-      <label for="filmPreview1">LINK YA KIPANDE CHA BURE 1</label>
-      <input id="filmPreview1" type="url" placeholder="https://..." required>
+      <label for="filmPreview1">CLOUDFLARE STREAM VIDEO ID — PREVIEW 1</label>
+      <input id="filmPreview1" type="text" maxlength="32" placeholder="Bandika Video ID ya preview 1" required>
 
-      <label for="filmPreview2">LINK YA KIPANDE CHA BURE 2</label>
-      <input id="filmPreview2" type="url" placeholder="https://..." required>
+      <label for="filmPreview2">CLOUDFLARE STREAM VIDEO ID — PREVIEW 2</label>
+      <input id="filmPreview2" type="text" maxlength="32" placeholder="Bandika Video ID ya preview 2" required>
 
-      <label for="filmPreview3">LINK YA KIPANDE CHA BURE 3</label>
-      <input id="filmPreview3" type="url" placeholder="https://..." required>
+      <label for="filmPreview3">CLOUDFLARE STREAM VIDEO ID — PREVIEW 3</label>
+      <input id="filmPreview3" type="text" maxlength="32" placeholder="Bandika Video ID ya preview 3" required>
 
       <label for="filmPrice">BEI YA FILAMU (TSh)</label>
       <input id="filmPrice" type="number" min="1" max="100000000" step="1" required>
 
-      <label for="filmFullVideoUrl">LINK YA FILAMU KAMILI (PRIVATE)</label>
-      <input id="filmFullVideoUrl" type="url" placeholder="https://..." required>
+      <label for="filmFullVideoUrl">CLOUDFLARE STREAM VIDEO ID — FULL FILM (PRIVATE)</label>
+      <input id="filmFullVideoUrl" type="text" maxlength="32" placeholder="Ongeza baada ya kupakia filamu kamili">
 
-      <p>Kiungo cha filamu kamili kitaonekana kwa admin tu. Hakutakuwa na kitufe cha kupakua filamu kwenye website.</p>
+      <p>Poster ibaki HTTPS URL. Kwa video bandika Video ID pekee (herufi/namba 32), si HLS, DASH au Watch URL. Full Film ID inaweza kuongezwa baadaye kabla ya kuchapisha. Hakutakuwa na kitufe cha kupakua filamu.</p>
       <button type="submit" id="saveFilmButton">HIFADHI FILAMU KAMA DRAFT</button>
       <button type="button" id="cancelFilmEditButton" hidden>GHAIRI MAREKEBISHO</button>
       <p id="filmMessage" role="status" aria-live="polite"></p>
