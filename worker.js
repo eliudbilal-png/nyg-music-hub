@@ -3082,6 +3082,73 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
       }
     }
 
+    // NYG FILM - CUSTOMER PLAYBACK: persistent order link, refreshed short-lived Stream token
+    if (path === '/api/films/watch' && method === 'GET') {
+      if (!env.DB) return reply({ error: 'Database haijaunganishwa.' }, 503);
+      const orderCode = String(url.searchParams.get('code') || '').trim().toUpperCase();
+      if (!/^NYG-[A-Z0-9]+-[A-F0-9]{6}$/.test(orderCode)) {
+        return reply({ error: 'Link ya kutazama si sahihi.' }, 400);
+      }
+      try {
+        const order = await env.DB.prepare(`
+          SELECT o.order_code, o.payment_status, o.paid_at,
+                 f.full_video_url, f.title
+          FROM nyg_film_orders o
+          JOIN nyg_films f ON f.id = o.film_id
+          WHERE o.order_code = ?
+          LIMIT 1
+        `).bind(orderCode).first();
+        if (!order || order.payment_status !== 'paid' || !order.paid_at) {
+          return reply({ error: 'Oda hii bado haijalipiwa au haijathibitishwa.' }, 403);
+        }
+        const paidAt = Date.parse(String(order.paid_at).replace(' ', 'T') + 'Z');
+        const accessEndsAt = paidAt + 10 * 24 * 60 * 60 * 1000;
+        if (!Number.isFinite(paidAt) || Date.now() > accessEndsAt) {
+          return reply({ error: 'Muda wa siku 10 wa kutazama filamu hii umeisha.' }, 410);
+        }
+        const videoId = String(order.full_video_url || '').trim();
+        if (!/^[a-f0-9]{32}$/i.test(videoId)) {
+          return reply({ error: 'Video ya filamu haijawekwa vizuri. Wasiliana na NYG FILM.' }, 503);
+        }
+        if (!env.CF_ACCOUNT_ID || !env.CF_STREAM_API_TOKEN) {
+          return reply({ error: 'Huduma ya playback haijakamilishwa. Wasiliana na NYG FILM.' }, 503);
+        }
+        const tokenResponse = await fetch(
+          'https://api.cloudflare.com/client/v4/accounts/' +
+            encodeURIComponent(env.CF_ACCOUNT_ID) + '/stream/' +
+            encodeURIComponent(videoId) + '/token',
+          {
+            method: 'POST',
+            headers: {
+              'Authorization': 'Bearer ' + env.CF_STREAM_API_TOKEN,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              exp: Math.min(Math.floor(Date.now() / 1000) + 24 * 60 * 60,
+                Math.floor(accessEndsAt / 1000)),
+              downloadable: false
+            })
+          }
+        );
+        const tokenData = await tokenResponse.json().catch(() => ({}));
+        const playbackToken = tokenData?.result?.token;
+        if (!tokenResponse.ok || tokenData.success !== true || !playbackToken) {
+          console.error('NYG Film Stream token error:', tokenData?.errors || tokenResponse.status);
+          return reply({ error: 'Imeshindikana kuanzisha video. Jaribu tena baadaye.' }, 502);
+        }
+        return reply({
+          success: true,
+          title: order.title,
+          iframe_url: 'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/' +
+            encodeURIComponent(playbackToken) + '/iframe',
+          access_expires_at: new Date(accessEndsAt).toISOString()
+        });
+      } catch (error) {
+        console.error('NYG Film playback error:', error);
+        return reply({ error: 'Imeshindikana kufungua filamu.' }, 500);
+      }
+    }
+
     const filmOrderAdminPaths = [
       '/api/films/admin/orders',
       '/api/films/admin/order-status'
@@ -3123,17 +3190,25 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           const data = await request.json().catch(() => null);
           const id = Number(data?.id);
           const status = String(data?.payment_status || '');
-          const premiumLink = String(data?.premium_link || '').trim();
           if (!Number.isSafeInteger(id) || id < 1 ||
               !['pending', 'paid'].includes(status)) {
             return reply({ error: 'Taarifa za oda si sahihi.' }, 400);
           }
+          const order = await env.DB.prepare(`
+            SELECT o.id, o.order_code, o.film_title, o.customer_name,
+                   o.customer_phone, o.payment_status, f.full_video_url
+            FROM nyg_film_orders o
+            LEFT JOIN nyg_films f ON f.id = o.film_id
+            WHERE o.id = ?
+          `).bind(id).first();
+          if (!order) return reply({ error: 'Oda haijapatikana.' }, 404);
+          let watchUrl = null;
           if (status === 'paid') {
-            let validLink = false;
-            try { validLink = new URL(premiumLink).protocol === 'https:'; } catch {}
-            if (!validLink || premiumLink.length > 2000) {
-              return reply({ error: 'Weka HTTPS playback link ya filamu kabla ya kuthibitisha malipo.' }, 400);
+            if (!/^[a-f0-9]{32}$/i.test(String(order.full_video_url || ''))) {
+              return reply({ error: 'Video ID ya filamu hii haijawekwa. Rekebisha filamu kwanza.' }, 400);
             }
+            watchUrl = 'https://nygmusichub.com/nyg-film-watch.html?code=' +
+              encodeURIComponent(order.order_code);
           }
           const changed = await env.DB.prepare(`
             UPDATE nyg_film_orders
@@ -3141,20 +3216,17 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
                 premium_link = CASE WHEN ? = 'paid' THEN ? ELSE NULL END,
                 paid_at = CASE WHEN ? = 'paid' THEN datetime('now') ELSE NULL END
             WHERE id = ?
-          `).bind(status, status, status === 'paid' ? premiumLink : null, status, id).run();
+          `).bind(status, status, watchUrl, status, id).run();
           if (!changed.meta.changes) return reply({ error: 'Oda haijapatikana.' }, 404);
-          const order = await env.DB.prepare(`
-            SELECT order_code, film_title, customer_name, customer_phone
-            FROM nyg_film_orders WHERE id = ?
-          `).bind(id).first();
           const phone = String(order.customer_phone || '').replace(/[^0-9]/g, '');
           const waPhone = phone.startsWith('0') ? '255' + phone.slice(1) : phone;
           const message = 'Habari ' + order.customer_name + ', malipo ya oda ' +
             order.order_code + ' ya filamu ' + order.film_title +
-            ' yamethibitishwa. Tazama filamu yako kupitia link hii: ' + premiumLink;
+            ' yamethibitishwa. Unaweza kutazama filamu yako ndani ya siku 10 kupitia link hii: ' + watchUrl;
           return reply({
             success: true,
             payment_status: status,
+            watch_url: watchUrl,
             whatsapp_url: status === 'paid'
               ? 'https://wa.me/' + waPhone + '?text=' + encodeURIComponent(message)
               : null
