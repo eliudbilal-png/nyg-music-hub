@@ -2832,6 +2832,25 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
     }  
       
 
+    // NYG FILM - PUBLIC CATALOG (public fields only; never expose private full-film ID)
+    if (path === '/api/films/public' && method === 'GET') {
+      if (!env.DB) return reply({ success: true, films: [] });
+      try {
+        const result = await env.DB.prepare(`
+          SELECT id, title, description, cover_url,
+                 preview_1_url, preview_2_url, preview_3_url, price_tsh
+          FROM nyg_films
+          WHERE status = 'published'
+          ORDER BY id DESC
+          LIMIT 100
+        `).all();
+        return reply({ success: true, films: result.results || [] });
+      } catch (error) {
+        console.error('NYG FILM public catalog error:', error);
+        return reply({ error: 'Imeshindikana kupakia filamu kwa sasa.' }, 500);
+      }
+    }
+
     // NYG FILM - ADMIN API
     const filmAdminPaths = [
       '/api/films/admin/list',
