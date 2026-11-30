@@ -64,8 +64,14 @@ footer strong{color:#fff}
 .film-detail{max-width:760px;margin:auto;background:#10233d;border:1px solid #25486d;border-radius:14px;overflow:hidden}
 .detail-cover{display:block;width:100%;height:auto;max-height:520px;object-fit:cover;background:#081321}
 .clip-list{display:grid;gap:14px;padding:18px}
-.clip-open{display:flex;align-items:center;gap:14px;width:100%;padding:15px;background:#07111f;color:#fff;border:1px solid #426487;border-radius:10px;font-weight:bold;text-align:left;cursor:pointer}
-.clip-play{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#138044}
+.clip-open{position:relative;display:block;width:100%;padding:0;overflow:hidden;background:#07111f;color:#fff;border:1px solid #426487;border-radius:12px;text-align:left;cursor:pointer;aspect-ratio:16/9}
+.clip-thumb{display:block;width:100%;height:100%;object-fit:cover;opacity:.88;transition:transform .2s}
+.clip-open:active .clip-thumb{transform:scale(1.025)}
+.clip-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:rgba(19,128,68,.95);font-size:23px;box-shadow:0 2px 14px #0008}
+.clip-caption{position:absolute;left:0;right:0;bottom:0;padding:30px 14px 12px;background:linear-gradient(transparent,rgba(0,0,0,.88));font-size:16px;font-weight:900}
+.detail-actions{padding:0 18px 18px}
+.share-film{display:block;width:100%;padding:12px;border:1px solid #5687b6;border-radius:9px;background:#0b1d33;color:#fff;font-weight:bold;font-size:14px;cursor:pointer}
+.share-status{min-height:20px;margin-top:6px;color:#c4d2e1;text-align:center;font-size:12px}
 .detail-back{margin:0 18px 18px}
 .film-detail-page header,.film-detail-page .hero{display:none}
 .film-detail-page main{padding-top:24px}
@@ -93,6 +99,7 @@ footer strong{color:#fff}
  const params=new URLSearchParams(location.search);
  const filmId=params.get('id');
  const streamFrame=id=>'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/'+encodeURIComponent(id)+'/iframe';
+ const streamThumb=id=>'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/'+encodeURIComponent(id)+'/thumbnails/thumbnail.jpg';
  const formatPrice=value=>'TSh '+Number(value).toLocaleString('en-US');
  function showCatalog(films){
   document.querySelector('.section-title').textContent='FILAMU ZETU';
@@ -108,12 +115,14 @@ footer strong{color:#fff}
   document.querySelector('.section-sub').textContent='';
   const title=escapeHtml(f.title);
   const previewIds=[f.preview_1_url,f.preview_2_url,f.preview_3_url].filter(Boolean);
-  const clips=previewIds.map((id,i)=>'<button type="button" class="clip-open" data-stream-id="'+escapeHtml(id)+'" data-clip-number="'+(i+1)+'"><span class="clip-play">▶</span><span>KIPANDE CHA BURE '+(i+1)+'</span></button>').join('');
-  root.innerHTML='<article class="film-detail"><img class="detail-cover" src="'+escapeHtml(f.cover_url)+'" alt="Cover ya '+title+'"><div class="clip-list">'+clips+'</div><a class="back detail-back" href="/nyg-film.html">← RUDI KWENYE FILAMU ZOTE</a></article>';
+  const clips=previewIds.map((id,i)=>'<button type="button" class="clip-open" data-stream-id="'+escapeHtml(id)+'" data-clip-number="'+(i+1)+'"><img class="clip-thumb" src="'+streamThumb(id)+'" alt="Thumbnail ya kipande cha bure '+(i+1)+'" loading="lazy"><span class="clip-play">▶</span><span class="clip-caption">KIPANDE CHA BURE '+(i+1)+'</span></button>').join('');
+  const shareUrl=location.origin+'/nyg-film.html?id='+encodeURIComponent(f.id);
+  root.innerHTML='<article class="film-detail"><img class="detail-cover" src="'+escapeHtml(f.cover_url)+'" alt="Cover ya '+title+'"><div class="clip-list">'+clips+'</div><div class="detail-actions"><button type="button" class="share-film">SHARE FILAMU</button><p class="share-status" role="status"></p></div><a class="back detail-back" href="/nyg-film.html">← RUDI KWENYE FILAMU ZOTE</a></article>';
   const modal=document.createElement('div');
   modal.className='clip-modal';
   modal.innerHTML='<div class="clip-modal-panel" role="dialog" aria-modal="true" aria-label="Kipande cha bure"><button class="clip-close" type="button" aria-label="Funga">×</button><div class="clip-player-wrap"><iframe class="clip-player" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowfullscreen title="Kipande cha bure"></iframe></div><button class="watch-more" type="button">WATCH MORE — LIPIA FILAMU YOTE</button><div class="purchase-panel" hidden><p class="film-price">BEI YA FILAMU KAMILI: '+formatPrice(f.price_tsh)+'</p><form class="film-order-form" id="filmOrderForm" data-film-id="'+Number(f.id)+'"><label>JINA LAKO</label><input name="customer_name" type="text" maxlength="120" required placeholder="Andika jina lako"><label>NUMBA YA SIMU</label><input name="customer_phone" type="tel" maxlength="20" required placeholder="Mfano 0622436677"><button class="order-link" type="submit">AGIZA KUPITIA WHATSAPP</button><p class="order-status" role="status"></p></form></div></div>';
   document.body.appendChild(modal);
+  root.querySelector('.share-film').addEventListener('click',async()=>{const status=root.querySelector('.share-status');try{if(navigator.share){await navigator.share({title:f.title,text:'Tazama filamu '+f.title+' kwenye NYG FILM',url:shareUrl});}else if(navigator.clipboard){await navigator.clipboard.writeText(shareUrl);status.textContent='Link ya filamu imenakiliwa. Unaweza kuishare WhatsApp.';}else{status.textContent=shareUrl;}}catch(error){if(error.name!=='AbortError')status.textContent='Imeshindikana kushare. Link: '+shareUrl;}});
   const close=()=>{modal.classList.remove('open');modal.querySelector('iframe').src='';modal.querySelector('.purchase-panel').hidden=true;modal.querySelector('.watch-more').hidden=false;};
   modal.querySelector('.clip-close').addEventListener('click',close);
   modal.addEventListener('click',event=>{if(event.target===modal)close();});
@@ -155,7 +164,7 @@ footer strong{color:#fff}
   }else showCatalog(films);
  }catch(error){root.innerHTML='<div class="empty"><h3>FILAMU HAZIJAPATIKANA</h3><p>'+escapeHtml(error.message)+'</p></div>';}
 })();
-</script>>
+</script>
 <footer>
   <strong>NYG FILM</strong><br>
   NYG GROUP SONGEA • Songea, Tanzania
