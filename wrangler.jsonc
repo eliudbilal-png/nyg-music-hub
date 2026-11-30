@@ -5,9 +5,9 @@
 "compatibility_date": "2026-08-30",
   "observability": {
     "enabled": true,
+    "head_sampling_rate": 1,
     "logs": {
-      "invocation_logs": true,
-      "head_sampling_rate": 1
+      "invocation_logs": true
     }
   },
 "triggers": {
