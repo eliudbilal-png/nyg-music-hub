@@ -49,13 +49,48 @@ footer strong{color:#fff}
 </section>
 <main>
   <h2 class="section-title">FILAMU ZETU</h2>
-  <p class="section-sub">Chagua filamu unayotaka kuitazama itakapowekwa hapa.</p>
-  <div class="empty">
-    <div class="empty-mark">🎬</div>
-    <h3>FILAMU ZINAANDALIWA</h3>
-    <p>Kwa sasa tunajiandaa kuweka filamu za NYG FILM. Rudi tena hivi karibuni kupata filamu na taarifa za uzinduzi.</p>
+  <p class="section-sub">Tazama vipande vya bure, kisha wasiliana nasi kuagiza filamu kamili.</p>
+  <div id="filmCatalog" class="catalog">
+    <div class="empty"><div class="empty-mark">🎬</div><h3>TUNAPAKIA FILAMU...</h3><p>Tafadhali subiri kidogo.</p></div>
   </div>
 </main>
+<style>
+.catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px}
+.film-card{overflow:hidden;background:#10233d;border:1px solid #25486d;border-radius:14px}
+.film-card img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#081321}
+.film-info{padding:18px}
+.film-info h3{font-size:22px;margin-bottom:8px}
+.film-info p{color:#c4d2e1;margin-bottom:12px;white-space:pre-wrap}
+.film-price{font-weight:bold;color:#fff;font-size:19px;margin:12px 0}
+.preview-title{font-weight:bold;margin:14px 0 7px}
+.preview-frame{width:100%;aspect-ratio:16/9;border:0;border-radius:9px;background:#000}
+.order-link{display:block;text-align:center;margin-top:18px;background:#138044;color:#fff;text-decoration:none;padding:13px;border-radius:9px;font-weight:bold}
+@media(max-width:600px){.catalog{grid-template-columns:1fr}}
+</style>
+<script>
+(async function(){
+ const root=document.getElementById('filmCatalog');
+ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const streamFrame=id=>'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/'+encodeURIComponent(id)+'/iframe';
+ try{
+  const response=await fetch('/api/films/public',{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok) throw new Error(data.error||'Imeshindikana kupakia filamu.');
+  if(!Array.isArray(data.films)||!data.films.length){
+   root.innerHTML='<div class="empty"><div class="empty-mark">🎬</div><h3>FILAMU ZINAANDALIWA</h3><p>Filamu mpya zitaonekana hapa mara tu zitakapochapishwa.</p></div>';
+   return;
+  }
+  root.innerHTML=data.films.map(f=>{
+   const title=escapeHtml(f.title), description=escapeHtml(f.description);
+   const msg=encodeURIComponent('Habari NYG FILM, ningependa kununua filamu: '+f.title+' (Namba '+f.id+'). Bei: TSh '+Number(f.price_tsh).toLocaleString('en-US')+'. Naomba maelekezo ya malipo.');
+   const previews=[f.preview_1_url,f.preview_2_url,f.preview_3_url].map((id,i)=>'<div class="preview-title">Kipande cha bure '+(i+1)+'</div><iframe class="preview-frame" src="'+streamFrame(id)+'" loading="lazy" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowfullscreen title="Kipande cha bure '+(i+1)+' cha '+title+'"></iframe>').join('');
+   return '<article class="film-card"><img src="'+escapeHtml(f.cover_url)+'" alt="Poster ya '+title+'" loading="lazy"><div class="film-info"><h3>'+title+'</h3><p>'+description+'</p><div class="film-price">BEI: TSh '+Number(f.price_tsh).toLocaleString('en-US')+'</div>'+previews+'<a class="order-link" href="https://wa.me/255622436677?text='+msg+'" target="_blank" rel="noopener">AGIZA FILAMU KUPITIA WHATSAPP</a></div></article>';
+  }).join('');
+ }catch(error){
+  root.innerHTML='<div class="empty"><h3>FILAMU HAZIJAPATIKANA</h3><p>'+escapeHtml(error.message)+'</p></div>';
+ }
+})();
+</script>
 <footer>
   <strong>NYG FILM</strong><br>
   NYG GROUP SONGEA • Songea, Tanzania
