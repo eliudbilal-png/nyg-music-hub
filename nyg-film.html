@@ -71,51 +71,52 @@ footer strong{color:#fff}
 (async function(){
  const root=document.getElementById('filmCatalog');
  const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const params=new URLSearchParams(location.search);
+ const filmId=params.get('id');
  const streamFrame=id=>'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/'+encodeURIComponent(id)+'/iframe';
- try{
-  const response=await fetch('/api/films/public',{cache:'no-store'});
-  const data=await response.json();
-  if(!response.ok) throw new Error(data.error||'Imeshindikana kupakia filamu.');
-  if(!Array.isArray(data.films)||!data.films.length){
-   root.innerHTML='<div class="empty"><div class="empty-mark">🎬</div><h3>FILAMU ZINAANDALIWA</h3><p>Filamu mpya zitaonekana hapa mara tu zitakapochapishwa.</p></div>';
-   return;
-  }
-  root.innerHTML=data.films.map(f=>{
-   const title=escapeHtml(f.title), description=escapeHtml(f.description);
-   const msg=encodeURIComponent('Habari NYG FILM, ningependa kununua filamu: '+f.title+' (Namba '+f.id+'). Bei: TSh '+Number(f.price_tsh).toLocaleString('en-US')+'. Naomba maelekezo ya malipo.');
-   const previews=[f.preview_1_url,f.preview_2_url,f.preview_3_url].map((id,i)=>'<div class="preview-title">Kipande cha bure '+(i+1)+'</div><iframe class="preview-frame" src="'+streamFrame(id)+'" loading="lazy" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowfullscreen title="Kipande cha bure '+(i+1)+' cha '+title+'"></iframe>').join('');
-   const orderForm='<form class="film-order-form" data-film-id="'+Number(f.id)+'"><label>JINA LAKO</label><input name="customer_name" type="text" maxlength="120" required placeholder="Andika jina lako"><label>NUMBA YA SIMU</label><input name="customer_phone" type="tel" maxlength="20" required placeholder="Mfano 0622436677"><button class="order-link" type="submit">WATCH MORE — AGIZA FILAMU</button><p class="order-status" role="status"></p></form>';
-   return '<article class="film-card"><img src="'+escapeHtml(f.cover_url)+'" alt="Poster ya '+title+'" loading="lazy"><div class="film-info"><h3>'+title+'</h3><p>'+description+'</p><div class="film-price">BEI: TSh '+Number(f.price_tsh).toLocaleString('en-US')+'</div>'+previews+orderForm+'</div></article>';
+ const formatPrice=value=>'TSh '+Number(value).toLocaleString('en-US');
+ function showCatalog(films){
+  document.querySelector('.section-title').textContent='FILAMU ZETU';
+  document.querySelector('.section-sub').textContent='Chagua cover ya filamu unayotaka kutazama.';
+  root.innerHTML=films.map(f=>{
+   const title=escapeHtml(f.title);
+   return '<a class="film-card" href="/nyg-film.html?id='+encodeURIComponent(f.id)+'" style="display:block;color:inherit;text-decoration:none"><img src="'+escapeHtml(f.cover_url)+'" alt="Poster ya '+title+'" loading="lazy"><div class="film-info"><h3>'+title+'</h3><div class="film-price">'+formatPrice(f.price_tsh)+'</div><span class="order-link">FUNGUA FILAMU</span></div></a>';
   }).join('');
-  root.querySelectorAll('.film-order-form').forEach(form=>{
-   form.addEventListener('submit',async event=>{
-    event.preventDefault();
-    const button=form.querySelector('button[type="submit"]');
-    const status=form.querySelector('.order-status');
-    button.disabled=true;
-    status.textContent='Inahifadhi oda yako...';
-    try{
-     const response=await fetch('/api/films/orders',{
-      method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({
-       film_id:Number(form.dataset.filmId),
-       customer_name:form.elements.customer_name.value.trim(),
-       customer_phone:form.elements.customer_phone.value.trim()
-      })
-     });
-     const result=await response.json().catch(()=>({}));
-     if(!response.ok||result.success!==true) throw new Error(result.error||'Oda haikuhifadhiwa.');
-     status.textContent='Oda imehifadhiwa: '+result.order_code+'. Tunakuelekeza WhatsApp...';
-     window.location.href=result.whatsapp_url;
-    }catch(error){
-     status.textContent=error.message||'Hitilafu imetokea.';
-     button.disabled=false;
-    }
-   });
-  });
- }catch(error){
-  root.innerHTML='<div class="empty"><h3>FILAMU HAZIJAPATIKANA</h3><p>'+escapeHtml(error.message)+'</p></div>';
  }
+ function showFilm(f){
+  const title=escapeHtml(f.title), description=escapeHtml(f.description);
+  document.querySelector('.section-title').textContent=title;
+  document.querySelector('.section-sub').textContent='Tazama vipande vitatu vya matangazo ya filamu hii.';
+  const previews=[f.preview_1_url,f.preview_2_url,f.preview_3_url].map((id,i)=>'<div class="preview-title">Kipande cha bure '+(i+1)+'</div><iframe class="preview-frame" src="'+streamFrame(id)+'" loading="lazy" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowfullscreen title="Kipande cha bure '+(i+1)+' cha '+title+'"></iframe>').join('');
+  const orderForm='<form class="film-order-form" id="filmOrderForm" data-film-id="'+Number(f.id)+'"><label>JINA LAKO</label><input name="customer_name" type="text" maxlength="120" required placeholder="Andika jina lako"><label>NUMBA YA SIMU</label><input name="customer_phone" type="tel" maxlength="20" required placeholder="Mfano 0622436677"><button class="order-link" type="submit">WATCH MORE — AGIZA FILAMU</button><p class="order-status" role="status"></p></form>';
+  root.innerHTML='<article class="film-card"><img src="'+escapeHtml(f.cover_url)+'" alt="Poster ya '+title+'"><div class="film-info"><h3>'+title+'</h3><p>'+description+'</p><div class="film-price">BEI: '+formatPrice(f.price_tsh)+'</div>'+previews+orderForm+'<a class="back" href="/nyg-film.html">← RUDI KWENYE FILAMU ZOTE</a></div></article>';
+  document.getElementById('filmOrderForm').addEventListener('submit',async event=>{
+   event.preventDefault();
+   const form=event.currentTarget,button=form.querySelector('button'),status=form.querySelector('.order-status');
+   button.disabled=true;status.textContent='Inahifadhi oda yako...';
+   try{
+    const response=await fetch('/api/films/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({film_id:Number(form.dataset.filmId),customer_name:form.elements.customer_name.value.trim(),customer_phone:form.elements.customer_phone.value.trim()})});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||result.success!==true)throw new Error(result.error||'Oda haikuhifadhiwa.');
+    status.textContent='Oda imehifadhiwa: '+result.order_code+'. Tunakuelekeza WhatsApp...';
+    location.href=result.whatsapp_url;
+   }catch(error){status.textContent=error.message||'Hitilafu imetokea.';button.disabled=false;}
+  });
+ }
+ try{
+  const endpoint=filmId?'/api/films/public?id='+encodeURIComponent(filmId):'/api/films/public';
+  const response=await fetch(endpoint,{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Imeshindikana kupakia filamu.');
+  const films=Array.isArray(data.films)?data.films:[];
+  if(filmId){
+   const film=films[0];
+   if(!film)throw new Error('Filamu haijapatikana au haijachapishwa.');
+   showFilm(film);
+  }else if(!films.length){
+   root.innerHTML='<div class="empty"><div class="empty-mark">🎬</div><h3>FILAMU ZINAANDALIWA</h3><p>Filamu mpya zitaonekana hapa mara tu zitakapochapishwa.</p></div>';
+  }else showCatalog(films);
+ }catch(error){root.innerHTML='<div class="empty"><h3>FILAMU HAZIJAPATIKANA</h3><p>'+escapeHtml(error.message)+'</p></div>';}
 })();
 </script>
 <footer>
