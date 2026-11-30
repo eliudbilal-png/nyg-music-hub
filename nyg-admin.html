@@ -246,6 +246,12 @@
     <p id="filmsListMessage" role="status"></p>
     <div id="filmsList"></div>
     <hr>
+    <h3>NYG FILM — ODA ZA WATEJA</h3>
+    <p>Oda zote zinahifadhiwa hapa. Hakiki muamala kwenye simu yako kabla ya kubadilisha hali kuwa IMELIPWA.</p>
+    <button type="button" id="refreshFilmOrdersButton">ONYESHA ODA</button>
+    <p id="filmOrdersMessage" role="status"></p>
+    <div id="filmOrdersList"></div>
+    <hr>
 
     <h3>FURSA ZA KAZI</h3>
     <p>Matangazo ya kazi na maombi ya waombaji.</p>
@@ -338,7 +344,7 @@
     dashboard.hidden = !authenticated;
     code.value = '';
     message.textContent = '';
-    if (authenticated) { loadPuzzleSettings(); loadFilmsAdminList(); }
+    if (authenticated) { loadPuzzleSettings(); loadFilmsAdminList(); loadFilmOrdersAdminList(); }
   }
 
   async function loadPuzzleSettings() {
@@ -1127,6 +1133,87 @@ document.getElementById('cancelFilmEditButton').addEventListener('click', () => 
 
 document.getElementById('refreshFilmsButton')
   .addEventListener('click', loadFilmsAdminList);
+
+document.getElementById('refreshFilmOrdersButton')
+  .addEventListener('click', loadFilmOrdersAdminList);
+
+async function loadFilmOrdersAdminList() {
+  const list = document.getElementById('filmOrdersList');
+  const message = document.getElementById('filmOrdersMessage');
+  list.replaceChildren();
+  message.textContent = 'Inapakia oda za wateja...';
+  try {
+    const response = await fetch('/api/films/admin/orders', {
+      credentials: 'same-origin',
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.success !== true) {
+      throw new Error(data.error || 'Imeshindikana kusoma oda.');
+    }
+    const orders = data.orders || [];
+    message.textContent = 'Jumla ya oda: ' + orders.length;
+    if (!orders.length) {
+      message.textContent = 'Bado hakuna oda za filamu.';
+      return;
+    }
+    for (const order of orders) {
+      const card = document.createElement('div');
+      card.style.cssText = 'text-align:left;border:1px solid #6485a8;padding:14px;margin:14px 0;border-radius:9px;';
+      const heading = document.createElement('h4');
+      heading.textContent = order.order_code + ' — ' + order.film_title;
+      const details = document.createElement('p');
+      details.textContent = 'Mteja: ' + order.customer_name +
+        ' | Simu: ' + order.customer_phone +
+        ' | Kiasi: TSh ' + Number(order.amount_tsh).toLocaleString('en-US') +
+        ' | Tarehe: ' + order.created_at;
+      const state = document.createElement('p');
+      state.textContent = 'MALIPO: ' + (order.payment_status === 'paid' ? 'IMELIPWA' : 'PENDING');
+      state.style.fontWeight = 'bold';
+      state.style.color = order.payment_status === 'paid' ? '#86efac' : '#fcd34d';
+      const contact = document.createElement('a');
+      const phone = String(order.customer_phone || '').replace(/[^0-9]/g, '');
+      contact.href = 'https://wa.me/' + (phone.startsWith('0') ? '255' + phone.slice(1) : phone);
+      contact.target = '_blank';
+      contact.rel = 'noopener noreferrer';
+      contact.textContent = 'WASILIANA NA MTEJA WHATSAPP';
+      contact.style.cssText = 'display:block;color:#fff;margin:10px 0;';
+      const statusButton = document.createElement('button');
+      statusButton.type = 'button';
+      statusButton.textContent = order.payment_status === 'paid' ? 'WEKA PENDING' : 'THIBITISHA MALIPO';
+      statusButton.style.background = order.payment_status === 'paid' ? '#475569' : '#15803d';
+      statusButton.addEventListener('click', async () => {
+        const next = order.payment_status === 'paid' ? 'pending' : 'paid';
+        const prompt = next === 'paid'
+          ? 'Je, umethibitisha muamala huu kwenye simu yako?'
+          : 'Unataka kurudisha oda hii kuwa PENDING?';
+        if (!confirm(prompt)) return;
+        statusButton.disabled = true;
+        try {
+          const res = await fetch('/api/films/admin/order-status', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: order.id, payment_status: next })
+          });
+          const result = await res.json().catch(() => ({}));
+          if (!res.ok || result.success !== true) {
+            throw new Error(result.error || 'Imeshindikana kubadilisha hali ya malipo.');
+          }
+          await loadFilmOrdersAdminList();
+        } catch (error) {
+          alert(error.message);
+          statusButton.disabled = false;
+        }
+      });
+      card.append(heading, details, state, contact, statusButton);
+      list.appendChild(card);
+    }
+  } catch (error) {
+    message.textContent = error.message || 'Hitilafu imetokea.';
+  }
+}
+
 
 async function loadFilmsAdminList() {
   const list = document.getElementById('filmsList');
