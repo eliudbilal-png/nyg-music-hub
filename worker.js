@@ -2832,18 +2832,33 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
     }  
       
 
-    // NYG FILM - PUBLIC CATALOG (public fields only; never expose private full-film ID)
+    // NYG FILM - PUBLIC CATALOG / SINGLE FILM DETAIL (never expose full-film ID)
     if (path === '/api/films/public' && method === 'GET') {
       if (!env.DB) return reply({ success: true, films: [] });
       try {
-        const result = await env.DB.prepare(`
-          SELECT id, title, description, cover_url,
-                 preview_1_url, preview_2_url, preview_3_url, price_tsh
-          FROM nyg_films
-          WHERE status = 'published'
-          ORDER BY id DESC
-          LIMIT 100
-        `).all();
+        const requestedId = url.searchParams.get('id');
+        let result;
+        if (requestedId !== null) {
+          const id = Number(requestedId);
+          if (!Number.isSafeInteger(id) || id < 1) {
+            return reply({ error: 'Namba ya filamu si sahihi.' }, 400);
+          }
+          const film = await env.DB.prepare(`
+            SELECT id, title, description, cover_url,
+                   preview_1_url, preview_2_url, preview_3_url, price_tsh
+            FROM nyg_films
+            WHERE id = ? AND status = 'published'
+          `).bind(id).first();
+          result = { results: film ? [film] : [] };
+        } else {
+          result = await env.DB.prepare(`
+            SELECT id, title, description, cover_url, price_tsh
+            FROM nyg_films
+            WHERE status = 'published'
+            ORDER BY id DESC
+            LIMIT 100
+          `).all();
+        }
         return reply({ success: true, films: result.results || [] });
       } catch (error) {
         console.error('NYG FILM public catalog error:', error);
@@ -3094,9 +3109,12 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
         `).run();
         if (path === '/api/films/admin/orders' && method === 'GET') {
           const result = await env.DB.prepare(`
-            SELECT id, order_code, film_id, film_title, customer_name,
-                   customer_phone, amount_tsh, payment_status, created_at, paid_at
-            FROM nyg_film_orders ORDER BY id DESC LIMIT 300
+            SELECT o.id, o.order_code, o.film_id, o.film_title, o.customer_name,
+                   o.customer_phone, o.amount_tsh, o.payment_status, o.premium_link,
+                   o.created_at, o.paid_at, f.full_video_url
+            FROM nyg_film_orders o
+            LEFT JOIN nyg_films f ON f.id = o.film_id
+            ORDER BY o.id DESC LIMIT 300
           `).all();
           return reply({ success: true, orders: result.results || [] });
         }
@@ -3105,18 +3123,42 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           const data = await request.json().catch(() => null);
           const id = Number(data?.id);
           const status = String(data?.payment_status || '');
+          const premiumLink = String(data?.premium_link || '').trim();
           if (!Number.isSafeInteger(id) || id < 1 ||
               !['pending', 'paid'].includes(status)) {
             return reply({ error: 'Taarifa za oda si sahihi.' }, 400);
           }
+          if (status === 'paid') {
+            let validLink = false;
+            try { validLink = new URL(premiumLink).protocol === 'https:'; } catch {}
+            if (!validLink || premiumLink.length > 2000) {
+              return reply({ error: 'Weka HTTPS playback link ya filamu kabla ya kuthibitisha malipo.' }, 400);
+            }
+          }
           const changed = await env.DB.prepare(`
             UPDATE nyg_film_orders
             SET payment_status = ?,
+                premium_link = CASE WHEN ? = 'paid' THEN ? ELSE NULL END,
                 paid_at = CASE WHEN ? = 'paid' THEN datetime('now') ELSE NULL END
             WHERE id = ?
-          `).bind(status, status, id).run();
+          `).bind(status, status, status === 'paid' ? premiumLink : null, status, id).run();
           if (!changed.meta.changes) return reply({ error: 'Oda haijapatikana.' }, 404);
-          return reply({ success: true, payment_status: status });
+          const order = await env.DB.prepare(`
+            SELECT order_code, film_title, customer_name, customer_phone
+            FROM nyg_film_orders WHERE id = ?
+          `).bind(id).first();
+          const phone = String(order.customer_phone || '').replace(/[^0-9]/g, '');
+          const waPhone = phone.startsWith('0') ? '255' + phone.slice(1) : phone;
+          const message = 'Habari ' + order.customer_name + ', malipo ya oda ' +
+            order.order_code + ' ya filamu ' + order.film_title +
+            ' yamethibitishwa. Tazama filamu yako kupitia link hii: ' + premiumLink;
+          return reply({
+            success: true,
+            payment_status: status,
+            whatsapp_url: status === 'paid'
+              ? 'https://wa.me/' + waPhone + '?text=' + encodeURIComponent(message)
+              : null
+          });
         }
       } catch (error) {
         console.error('NYG Film orders admin error:', error);
