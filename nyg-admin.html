@@ -210,7 +210,7 @@
     <h3>NYG FILM — USIMAMIZI WA FILAMU</h3>
     <p>Weka poster URL na Cloudflare Stream Video IDs za vipande vitatu vya bure. Full Film ID itaongezwa filamu kamili ikishapakiwa. Filamu huhifadhiwa kama Draft kwanza.</p>
 
-    <form id="filmForm">
+    <form id="filmForm" novalidate>
       <label for="filmTitle">JINA LA FILAMU</label>
       <input id="filmTitle" type="text" maxlength="200" required>
 
@@ -1053,6 +1053,27 @@ document.getElementById('filmForm').addEventListener('submit', async event => {
   const status = document.getElementById('filmMessage');
   const value = id => document.getElementById(id).value.trim();
   const editingId = form.dataset.editingId || '';
+  const streamIdPattern = /^[a-f0-9]{32}$/i;
+  const previewIds = [
+    value('filmPreview1'),
+    value('filmPreview2'),
+    value('filmPreview3')
+  ];
+  const fullVideoId = value('filmFullVideoUrl');
+  let coverIsHttps = false;
+  try {
+    coverIsHttps = new URL(value('filmCoverUrl')).protocol === 'https:';
+  } catch {
+    coverIsHttps = false;
+  }
+  if (!value('filmTitle') || !value('filmDescription') || !coverIsHttps ||
+      previewIds.some(id => !streamIdPattern.test(id)) ||
+      (fullVideoId && !streamIdPattern.test(fullVideoId)) ||
+      !Number.isSafeInteger(Number(value('filmPrice'))) ||
+      Number(value('filmPrice')) < 1) {
+    status.textContent = 'Kagua taarifa: poster iwe HTTPS URL; kila preview iwe Video ID ya herufi/namba 32; Full Film ID iwe ya herufi/namba 32 ikiwa imejazwa.';
+    return;
+  }
   const payload = {
     title: value('filmTitle'),
     description: value('filmDescription'),
