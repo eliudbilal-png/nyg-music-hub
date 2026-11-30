@@ -1186,20 +1186,8 @@ async function loadFilmOrdersAdminList() {
         const next = order.payment_status === 'paid' ? 'pending' : 'paid';
         if (next === 'paid' && !confirm('Je, umethibitisha muamala huu kwenye simu yako?')) return;
         if (next === 'pending' && !confirm('Unataka kurudisha oda hii kuwa PENDING?')) return;
-        let premiumLink = '';
         let waWindow = null;
         if (next === 'paid') {
-          premiumLink = window.prompt(
-            'Bandika HTTPS playback link ya filamu hii (Cloudflare Stream signed link). Link hii ndiyo itakayotumwa kwa mteja:',
-            order.premium_link || ''
-          );
-          if (!premiumLink) return;
-          try {
-            if (new URL(premiumLink).protocol !== 'https:') throw new Error();
-          } catch {
-            alert('Link lazima ianze na https://');
-            return;
-          }
           waWindow = window.open('about:blank', '_blank');
         }
         statusButton.disabled = true;
@@ -1208,7 +1196,7 @@ async function loadFilmOrdersAdminList() {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: order.id, payment_status: next, premium_link: premiumLink })
+            body: JSON.stringify({ id: order.id, payment_status: next })
           });
           const result = await res.json().catch(() => ({}));
           if (!res.ok || result.success !== true) {
