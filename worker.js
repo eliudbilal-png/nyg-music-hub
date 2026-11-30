@@ -3009,6 +3009,121 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
       }
     }
 
+    // NYG FILM - CUSTOMER ORDERS (manual payment confirmation)
+    if (path === '/api/films/orders' && method === 'POST') {
+      if (!sameOrigin(request, url)) return reply({ error: 'Ombi halijakubaliwa.' }, 403);
+      if (!env.DB) return reply({ error: 'Database haijaunganishwa.' }, 503);
+      try {
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS nyg_film_orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_code TEXT NOT NULL UNIQUE,
+            film_id INTEGER NOT NULL,
+            film_title TEXT NOT NULL,
+            customer_name TEXT NOT NULL,
+            customer_phone TEXT NOT NULL,
+            amount_tsh INTEGER NOT NULL,
+            payment_status TEXT NOT NULL DEFAULT 'pending',
+            premium_link TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            paid_at TEXT
+          )
+        `).run();
+        const data = await request.json().catch(() => null);
+        const filmId = Number(data?.film_id);
+        const customerName = String(data?.customer_name || '').trim();
+        const customerPhone = String(data?.customer_phone || '').trim();
+        if (!Number.isSafeInteger(filmId) || filmId < 1 ||
+            customerName.length < 2 || customerName.length > 120 ||
+            !/^\+?[0-9\s()-]{9,20}$/.test(customerPhone)) {
+          return reply({ error: 'Jaza jina na namba sahihi ya simu.' }, 400);
+        }
+        const film = await env.DB.prepare(`
+          SELECT id, title, price_tsh FROM nyg_films
+          WHERE id = ? AND status = 'published'
+        `).bind(filmId).first();
+        if (!film) return reply({ error: 'Filamu haipatikani kwa sasa.' }, 404);
+        const orderCode = 'NYG-' + Date.now().toString(36).toUpperCase() +
+          '-' + crypto.randomUUID().slice(0, 6).toUpperCase();
+        const saved = await env.DB.prepare(`
+          INSERT INTO nyg_film_orders
+            (order_code, film_id, film_title, customer_name, customer_phone, amount_tsh)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).bind(orderCode, film.id, film.title, customerName, customerPhone, film.price_tsh).run();
+        return reply({
+          success: true,
+          order_id: saved.meta.last_row_id,
+          order_code: orderCode,
+          film_title: film.title,
+          amount_tsh: film.price_tsh,
+          whatsapp_url: 'https://wa.me/255622436677?text=' +
+            encodeURIComponent('Habari NYG FILM, nimeweka oda ' + orderCode +
+              ' ya filamu ' + film.title + '. Jina: ' + customerName +
+              '. Namba yangu: ' + customerPhone + '. Naomba maelekezo ya malipo.')
+        }, 201);
+      } catch (error) {
+        console.error('NYG Film order create error:', error);
+        return reply({ error: 'Oda haikuweza kuhifadhiwa. Jaribu tena.' }, 500);
+      }
+    }
+
+    const filmOrderAdminPaths = [
+      '/api/films/admin/orders',
+      '/api/films/admin/order-status'
+    ];
+    if (filmOrderAdminPaths.includes(path)) {
+      if (!(await sessionValid(request, env))) {
+        return reply({ error: 'Tafadhali ingia kama admin.' }, 401);
+      }
+      if (!env.DB) return reply({ error: 'Database haijaunganishwa.' }, 503);
+      try {
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS nyg_film_orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_code TEXT NOT NULL UNIQUE,
+            film_id INTEGER NOT NULL,
+            film_title TEXT NOT NULL,
+            customer_name TEXT NOT NULL,
+            customer_phone TEXT NOT NULL,
+            amount_tsh INTEGER NOT NULL,
+            payment_status TEXT NOT NULL DEFAULT 'pending',
+            premium_link TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            paid_at TEXT
+          )
+        `).run();
+        if (path === '/api/films/admin/orders' && method === 'GET') {
+          const result = await env.DB.prepare(`
+            SELECT id, order_code, film_id, film_title, customer_name,
+                   customer_phone, amount_tsh, payment_status, created_at, paid_at
+            FROM nyg_film_orders ORDER BY id DESC LIMIT 300
+          `).all();
+          return reply({ success: true, orders: result.results || [] });
+        }
+        if (path === '/api/films/admin/order-status' && method === 'POST') {
+          if (!sameOrigin(request, url)) return reply({ error: 'Forbidden origin' }, 403);
+          const data = await request.json().catch(() => null);
+          const id = Number(data?.id);
+          const status = String(data?.payment_status || '');
+          if (!Number.isSafeInteger(id) || id < 1 ||
+              !['pending', 'paid'].includes(status)) {
+            return reply({ error: 'Taarifa za oda si sahihi.' }, 400);
+          }
+          const changed = await env.DB.prepare(`
+            UPDATE nyg_film_orders
+            SET payment_status = ?,
+                paid_at = CASE WHEN ? = 'paid' THEN datetime('now') ELSE NULL END
+            WHERE id = ?
+          `).bind(status, status, id).run();
+          if (!changed.meta.changes) return reply({ error: 'Oda haijapatikana.' }, 404);
+          return reply({ success: true, payment_status: status });
+        }
+      } catch (error) {
+        console.error('NYG Film orders admin error:', error);
+        return reply({ error: 'Imeshindikana kusoma au kusasisha oda.' }, 500);
+      }
+    }
+
     // NYG JOBS - ADMIN LIST
     if (path === '/api/jobs/admin/list' && method === 'GET') {
       if (!env.JOBS_DB) {
