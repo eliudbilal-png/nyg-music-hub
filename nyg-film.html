@@ -60,11 +60,30 @@ footer strong{color:#fff}
 .film-card img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#081321}
 .film-info{padding:18px}
 .film-info h3{font-size:22px;margin-bottom:8px}
-.film-info p{color:#c4d2e1;margin-bottom:12px;white-space:pre-wrap}
+.order-link{display:block;text-align:center;margin-top:18px;background:#138044;color:#fff;text-decoration:none;padding:13px;border-radius:9px;font-weight:bold}
+.film-detail{max-width:760px;margin:auto;background:#10233d;border:1px solid #25486d;border-radius:14px;overflow:hidden}
+.detail-cover{display:block;width:100%;height:auto;max-height:520px;object-fit:cover;background:#081321}
+.clip-list{display:grid;gap:14px;padding:18px}
+.clip-open{display:flex;align-items:center;gap:14px;width:100%;padding:15px;background:#07111f;color:#fff;border:1px solid #426487;border-radius:10px;font-weight:bold;text-align:left;cursor:pointer}
+.clip-play{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#138044}
+.detail-back{margin:0 18px 18px}
+.film-detail-page header,.film-detail-page .hero{display:none}
+.film-detail-page main{padding-top:24px}
+.film-detail-page .section-title,.film-detail-page .section-sub{display:none}
+.clip-modal{display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.94);padding:16px;align-items:center;justify-content:center;overflow:auto}
+.clip-modal.open{display:flex}
+.clip-modal-panel{position:relative;width:min(100%,760px);max-height:96vh;overflow:auto;background:#10233d;border:1px solid #426487;border-radius:14px;padding:14px}
+.clip-close{display:block;margin-left:auto;border:0;background:transparent;color:#fff;font-size:34px;line-height:1;cursor:pointer}
+.clip-player-wrap{width:100%;aspect-ratio:16/9;background:#000}
+.clip-player{width:100%;height:100%;border:0}
+.watch-more{display:block;width:100%;margin-top:12px;padding:15px;border:0;border-radius:9px;background:#138044;color:#fff;font-size:16px;font-weight:bold;cursor:pointer}
+.purchase-panel{padding-top:10px}
 .film-price{font-weight:bold;color:#fff;font-size:19px;margin:12px 0}
-.preview-title{font-weight:bold;margin:14px 0 7px}
-.preview-frame{width:100%;aspect-ratio:16/9;border:0;border-radius:9px;background:#000}
-.order-link{display:block;text-align:center;margin-top:18px;background:#138044;color:#fff;text-decoration:none;padding:13px;border-radius:9px;font-weight:bold}.film-order-form{margin-top:18px;text-align:left}.film-order-form label{display:block;margin:12px 0 6px;font-weight:bold}.film-order-form input{width:100%;padding:12px;border:1px solid #54799f;border-radius:8px;background:#07111f;color:#fff;font-size:16px}.film-order-form button{width:100%;border:0;cursor:pointer;font-size:15px}.order-status{color:#c4d2e1;margin-top:8px}
+.film-order-form{text-align:left}
+.film-order-form label{display:block;margin:12px 0 6px;font-weight:bold}
+.film-order-form input{width:100%;padding:12px;border:1px solid #54799f;border-radius:8px;background:#07111f;color:#fff;font-size:16px}
+.film-order-form button{width:100%;border:0;cursor:pointer;font-size:15px}
+.order-status{color:#c4d2e1;margin-top:8px}
 @media(max-width:600px){.catalog{grid-template-columns:1fr}}
 </style>
 <script>
@@ -80,17 +99,35 @@ footer strong{color:#fff}
   document.querySelector('.section-sub').textContent='Chagua cover ya filamu unayotaka kutazama.';
   root.innerHTML=films.map(f=>{
    const title=escapeHtml(f.title);
-   return '<a class="film-card" href="/nyg-film.html?id='+encodeURIComponent(f.id)+'" style="display:block;color:inherit;text-decoration:none"><img src="'+escapeHtml(f.cover_url)+'" alt="Poster ya '+title+'" loading="lazy"><div class="film-info"><h3>'+title+'</h3><div class="film-price">'+formatPrice(f.price_tsh)+'</div><span class="order-link">FUNGUA FILAMU</span></div></a>';
+   return '<a class="film-card" href="/nyg-film.html?id='+encodeURIComponent(f.id)+'" style="display:block;color:inherit;text-decoration:none"><img src="'+escapeHtml(f.cover_url)+'" alt="Poster ya '+title+'" loading="lazy"><div class="film-info"><h3>'+title+'</h3><span class="order-link">FUNGUA FILAMU</span></div></a>';
   }).join('');
  }
  function showFilm(f){
-  const title=escapeHtml(f.title), description=escapeHtml(f.description);
-  document.querySelector('.section-title').textContent=title;
-  document.querySelector('.section-sub').textContent='Tazama vipande vitatu vya matangazo ya filamu hii.';
-  const previews=[f.preview_1_url,f.preview_2_url,f.preview_3_url].map((id,i)=>'<div class="preview-title">Kipande cha bure '+(i+1)+'</div><iframe class="preview-frame" src="'+streamFrame(id)+'" loading="lazy" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowfullscreen title="Kipande cha bure '+(i+1)+' cha '+title+'"></iframe>').join('');
-  const orderForm='<form class="film-order-form" id="filmOrderForm" data-film-id="'+Number(f.id)+'"><label>JINA LAKO</label><input name="customer_name" type="text" maxlength="120" required placeholder="Andika jina lako"><label>NUMBA YA SIMU</label><input name="customer_phone" type="tel" maxlength="20" required placeholder="Mfano 0622436677"><button class="order-link" type="submit">WATCH MORE — AGIZA FILAMU</button><p class="order-status" role="status"></p></form>';
-  root.innerHTML='<article class="film-card"><img src="'+escapeHtml(f.cover_url)+'" alt="Poster ya '+title+'"><div class="film-info"><h3>'+title+'</h3><p>'+description+'</p><div class="film-price">BEI: '+formatPrice(f.price_tsh)+'</div>'+previews+orderForm+'<a class="back" href="/nyg-film.html">← RUDI KWENYE FILAMU ZOTE</a></div></article>';
-  document.getElementById('filmOrderForm').addEventListener('submit',async event=>{
+  document.body.classList.add('film-detail-page');
+  document.querySelector('.section-title').textContent='';
+  document.querySelector('.section-sub').textContent='';
+  const title=escapeHtml(f.title);
+  const previewIds=[f.preview_1_url,f.preview_2_url,f.preview_3_url].filter(Boolean);
+  const clips=previewIds.map((id,i)=>'<button type="button" class="clip-open" data-stream-id="'+escapeHtml(id)+'" data-clip-number="'+(i+1)+'"><span class="clip-play">▶</span><span>KIPANDE CHA BURE '+(i+1)+'</span></button>').join('');
+  root.innerHTML='<article class="film-detail"><img class="detail-cover" src="'+escapeHtml(f.cover_url)+'" alt="Cover ya '+title+'"><div class="clip-list">'+clips+'</div><a class="back detail-back" href="/nyg-film.html">← RUDI KWENYE FILAMU ZOTE</a></article>';
+  const modal=document.createElement('div');
+  modal.className='clip-modal';
+  modal.innerHTML='<div class="clip-modal-panel" role="dialog" aria-modal="true" aria-label="Kipande cha bure"><button class="clip-close" type="button" aria-label="Funga">×</button><div class="clip-player-wrap"><iframe class="clip-player" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowfullscreen title="Kipande cha bure"></iframe></div><button class="watch-more" type="button">WATCH MORE — LIPIA FILAMU YOTE</button><div class="purchase-panel" hidden><p class="film-price">BEI YA FILAMU KAMILI: '+formatPrice(f.price_tsh)+'</p><form class="film-order-form" id="filmOrderForm" data-film-id="'+Number(f.id)+'"><label>JINA LAKO</label><input name="customer_name" type="text" maxlength="120" required placeholder="Andika jina lako"><label>NUMBA YA SIMU</label><input name="customer_phone" type="tel" maxlength="20" required placeholder="Mfano 0622436677"><button class="order-link" type="submit">AGIZA KUPITIA WHATSAPP</button><p class="order-status" role="status"></p></form></div></div>';
+  document.body.appendChild(modal);
+  const close=()=>{modal.classList.remove('open');modal.querySelector('iframe').src='';modal.querySelector('.purchase-panel').hidden=true;modal.querySelector('.watch-more').hidden=false;};
+  modal.querySelector('.clip-close').addEventListener('click',close);
+  modal.addEventListener('click',event=>{if(event.target===modal)close();});
+  root.querySelectorAll('.clip-open').forEach(button=>button.addEventListener('click',()=>{
+   modal.querySelector('iframe').src=streamFrame(button.dataset.streamId)+'?autoplay=true';
+   modal.querySelector('.purchase-panel').hidden=true;
+   modal.querySelector('.watch-more').hidden=false;
+   modal.classList.add('open');
+  }));
+  modal.querySelector('.watch-more').addEventListener('click',()=>{
+   modal.querySelector('.purchase-panel').hidden=false;
+   modal.querySelector('.watch-more').hidden=true;
+  });
+  modal.querySelector('#filmOrderForm').addEventListener('submit',async event=>{
    event.preventDefault();
    const form=event.currentTarget,button=form.querySelector('button'),status=form.querySelector('.order-status');
    button.disabled=true;status.textContent='Inahifadhi oda yako...';
@@ -114,11 +151,11 @@ footer strong{color:#fff}
    if(!film)throw new Error('Filamu haijapatikana au haijachapishwa.');
    showFilm(film);
   }else if(!films.length){
-   root.innerHTML='<div class="empty"><div class="empty-mark">🎬</div><h3>FILAMU ZINAANDALIWA</h3><p>Filamu mpya zitaonekana hapa mara tu zitakapochapishwa.</p></div>';
+   root.innerHTML='<div class="empty"><div class="empty-mark">🎬</div><h3>FILAMU ZINAANDAALIWA</h3><p>Filamu mpya zitaonekana hapa mara tu zitakapochapishwa.</p></div>';
   }else showCatalog(films);
  }catch(error){root.innerHTML='<div class="empty"><h3>FILAMU HAZIJAPATIKANA</h3><p>'+escapeHtml(error.message)+'</p></div>';}
 })();
-</script>
+</script>>
 <footer>
   <strong>NYG FILM</strong><br>
   NYG GROUP SONGEA • Songea, Tanzania
