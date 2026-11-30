@@ -3600,7 +3600,8 @@ if (path === '/api/testimonies/admin/delete-comment' &&
       });
     }
 
-    
+    // FALLBACK: serve remaining public static pages from the ASSETS binding.
+    return env.ASSETS.fetch(request);
   },
 
   async scheduled(event, env, ctx) {
