@@ -3925,6 +3925,87 @@ if (path === '/api/testimonies/admin/delete-comment' &&
     }
 
 
+    // NYG FILM - SOCIAL SHARING: server-rendered metadata for WhatsApp previews
+    if (path === '/nyg-film.html' && url.searchParams.has('id') && url.searchParams.has('clip')) {
+      const assetResponse = await env.ASSETS.fetch(new Request(new URL('/nyg-film.html', request.url), request));
+      const filmId = Number(url.searchParams.get('id'));
+      const clipNumber = Number(url.searchParams.get('clip'));
+      if (!assetResponse.ok || !env.DB ||
+          !Number.isSafeInteger(filmId) || filmId < 1 ||
+          ![1, 2, 3].includes(clipNumber)) {
+        return assetResponse;
+      }
+
+      try {
+        const film = await env.DB.prepare(`
+          SELECT id, title, description, preview_1_url, preview_2_url, preview_3_url
+          FROM nyg_films
+          WHERE id = ? AND status = 'published'
+        `).bind(filmId).first();
+
+        if (!film) return assetResponse;
+        const streamId = film['preview_' + clipNumber + '_url'];
+        if (!streamId) return assetResponse;
+
+        const title = String(film.title || 'NYG FILM');
+        const clipTitle = title + ' — KIPANDE CHA BURE ' + clipNumber;
+        const imageUrl = 'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/' +
+          encodeURIComponent(streamId) + '/thumbnails/thumbnail.jpg';
+        const shareUrl = 'https://nygmusichub.com/nyg-film.html?id=' +
+          encodeURIComponent(filmId) + '&clip=' + clipNumber;
+        const description = 'Tazama kipande cha bure ' + clipNumber + ' cha filamu ' + title + ' kupitia NYG FILM.';
+
+        const tags = {
+          'og:title': clipTitle + ' | NYG FILM',
+          'og:description': description,
+          'og:image': imageUrl,
+          'og:image:secure_url': imageUrl,
+          'og:image:width': '1280',
+          'og:image:height': '720',
+          'og:url': shareUrl,
+          'og:type': 'website',
+          'twitter:card': 'summary_large_image',
+          'twitter:title': clipTitle + ' | NYG FILM',
+          'twitter:description': description,
+          'twitter:image': imageUrl
+        };
+        const escapeHtml = value => String(value)
+          .replace(/&/g, '&amp;')
+          .replace(/"/g, '&quot;')
+          .replace(/</g, '&lt;');
+
+        const rewriter = new HTMLRewriter();
+        rewriter.on('meta[property^="og:"]', { element(element) { element.remove(); } });
+        rewriter.on('meta[name^="twitter:"]', { element(element) { element.remove(); } });
+        rewriter.on('title', {
+          element(element) {
+            element.setInnerContent(clipTitle + ' | NYG FILM');
+          }
+        });
+        rewriter.on('head', {
+          element(element) {
+            const meta = Object.entries(tags).map(([key, value]) => {
+              const attribute = key.startsWith('twitter:') ? 'name' : 'property';
+              return '<meta ' + attribute + '="' + key + '" content="' + escapeHtml(value) + '">';
+            }).join('\n');
+            element.append(meta, { html: true });
+          }
+        });
+
+        const response = rewriter.transform(assetResponse);
+        const headers = new Headers(response.headers);
+        headers.set('Cache-Control', 'no-store');
+        return new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers
+        });
+      } catch (error) {
+        console.error('NYG FILM social metadata error:', error);
+        return assetResponse;
+      }
+    }
+
     // NYG VIDEO HUB - SOCIAL SHARING
     if (path === '/') {
       const newUrl = new URL('/index.html', request.url);
