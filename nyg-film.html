@@ -67,6 +67,18 @@ footer strong{color:#fff}
 .clip-open{position:relative;display:block;width:100%;padding:0;overflow:hidden;background:#07111f;color:#fff;border:1px solid #426487;border-radius:12px;text-align:left;cursor:pointer;aspect-ratio:16/9}
 .clip-thumb{display:block;width:100%;height:100%;object-fit:cover;opacity:.88;transition:transform .2s}
 .clip-open:active .clip-thumb{transform:scale(1.025)}
+.clip-share{display:block;width:100%;padding:10px;border:1px solid #5687b6;border-radius:8px;background:#0b1d33;color:#fff;font-weight:bold;font-size:13px;cursor:pointer}
+.clip-item{display:grid;gap:8px;min-width:0}
+.share-preview-modal{display:none;position:fixed;inset:0;z-index:10001;background:rgba(0,0,0,.88);padding:18px;align-items:center;justify-content:center}
+.share-preview-modal.open{display:flex}
+.share-preview-panel{width:min(100%,420px);background:#10233d;border:1px solid #5687b6;border-radius:14px;padding:14px}
+.share-preview-thumb{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:9px;background:#07111f}
+.share-preview-title{text-align:center;font-weight:900;margin:12px 0}
+.share-preview-actions{display:grid;gap:9px}
+.share-preview-actions button{width:100%;padding:12px;border:0;border-radius:8px;font-weight:bold;cursor:pointer}
+.share-whatsapp{background:#138044;color:#fff}
+.share-copy{background:#0b1d33;color:#fff;border:1px solid #5687b6!important}
+.share-preview-close{display:block;margin:0 0 8px auto;border:0;background:transparent;color:#fff;font-size:30px;cursor:pointer}
 .clip-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:rgba(19,128,68,.95);font-size:23px;box-shadow:0 2px 14px #0008}
 .clip-caption{position:absolute;left:0;right:0;bottom:0;padding:30px 14px 12px;background:linear-gradient(transparent,rgba(0,0,0,.88));font-size:16px;font-weight:900}
 .detail-actions{padding:0 18px 18px}
@@ -115,14 +127,36 @@ footer strong{color:#fff}
   document.querySelector('.section-sub').textContent='';
   const title=escapeHtml(f.title);
   const previewIds=[f.preview_1_url,f.preview_2_url,f.preview_3_url].filter(Boolean);
-  const clips=previewIds.map((id,i)=>'<button type="button" class="clip-open" data-stream-id="'+escapeHtml(id)+'" data-clip-number="'+(i+1)+'"><img class="clip-thumb" src="'+streamThumb(id)+'" alt="Thumbnail ya kipande cha bure '+(i+1)+'" loading="lazy"><span class="clip-play">▶</span><span class="clip-caption">KIPANDE CHA BURE '+(i+1)+'</span></button>').join('');
+  const clips=previewIds.map((id,i)=>'<div class="clip-item"><button type="button" class="clip-open" data-stream-id="'+escapeHtml(id)+'" data-clip-number="'+(i+1)+'"><img class="clip-thumb" src="'+streamThumb(id)+'" alt="Thumbnail ya kipande cha bure '+(i+1)+'" loading="lazy"><span class="clip-play">▶</span><span class="clip-caption">KIPANDE CHA BURE '+(i+1)+'</span></button><button type="button" class="clip-share" data-clip-number="'+(i+1)+'" data-thumb="'+escapeHtml(streamThumb(id))+'" data-share-url="'+escapeHtml(location.origin+'/nyg-film.html?id='+encodeURIComponent(f.id)+'&clip='+(i+1))+'">↗ SHARE KIPANDE CHA BURE '+(i+1)+'</button></div>').join('');
   const shareUrl=location.origin+'/nyg-film.html?id='+encodeURIComponent(f.id);
-  root.innerHTML='<article class="film-detail"><img class="detail-cover" src="'+escapeHtml(f.cover_url)+'" alt="Cover ya '+title+'"><div class="clip-list">'+clips+'</div><div class="detail-actions"><button type="button" class="share-film">SHARE FILAMU</button><p class="share-status" role="status"></p></div><a class="back detail-back" href="/nyg-film.html">← RUDI KWENYE FILAMU ZOTE</a></article>';
+  root.innerHTML='<article class="film-detail"><img class="detail-cover" src="'+escapeHtml(f.cover_url)+'" alt="Cover ya '+title+'"><div class="clip-list">'+clips+'</div><a class="back detail-back" href="/nyg-film.html">← RUDI KWENYE FILAMU ZOTE</a></article>';
   const modal=document.createElement('div');
   modal.className='clip-modal';
   modal.innerHTML='<div class="clip-modal-panel" role="dialog" aria-modal="true" aria-label="Kipande cha bure"><button class="clip-close" type="button" aria-label="Funga">×</button><div class="clip-player-wrap"><iframe class="clip-player" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowfullscreen title="Kipande cha bure"></iframe></div><button class="watch-more" type="button">WATCH MORE — LIPIA FILAMU YOTE</button><div class="purchase-panel" hidden><p class="film-price">BEI YA FILAMU KAMILI: '+formatPrice(f.price_tsh)+'</p><form class="film-order-form" id="filmOrderForm" data-film-id="'+Number(f.id)+'"><label>JINA LAKO</label><input name="customer_name" type="text" maxlength="120" required placeholder="Andika jina lako"><label>NUMBA YA SIMU</label><input name="customer_phone" type="tel" maxlength="20" required placeholder="Mfano 0622436677"><button class="order-link" type="submit">AGIZA KUPITIA WHATSAPP</button><p class="order-status" role="status"></p></form></div></div>';
   document.body.appendChild(modal);
-  root.querySelector('.share-film').addEventListener('click',async()=>{const status=root.querySelector('.share-status');try{if(navigator.share){await navigator.share({title:f.title,text:'Tazama filamu '+f.title+' kwenye NYG FILM',url:shareUrl});}else if(navigator.clipboard){await navigator.clipboard.writeText(shareUrl);status.textContent='Link ya filamu imenakiliwa. Unaweza kuishare WhatsApp.';}else{status.textContent=shareUrl;}}catch(error){if(error.name!=='AbortError')status.textContent='Imeshindikana kushare. Link: '+shareUrl;}});
+  const sharePreview=document.createElement('div');
+  sharePreview.className='share-preview-modal';
+  sharePreview.innerHTML='<div class="share-preview-panel" role="dialog" aria-modal="true" aria-label="Shiriki kipande cha filamu"><button type="button" class="share-preview-close" aria-label="Funga">×</button><img class="share-preview-thumb" alt="Thumbnail ya kipande"><p class="share-preview-title"></p><div class="share-preview-actions"><button type="button" class="share-whatsapp">SHARE WHATSAPP</button><button type="button" class="share-copy">NAKILI LINK</button></div></div>';
+  document.body.appendChild(sharePreview);
+  let activeShareUrl='';
+  sharePreview.querySelector('.share-preview-close').addEventListener('click',()=>sharePreview.classList.remove('open'));
+  sharePreview.addEventListener('click',event=>{if(event.target===sharePreview)sharePreview.classList.remove('open');});
+  root.querySelectorAll('.clip-share').forEach(button=>button.addEventListener('click',()=>{
+   const number=button.dataset.clipNumber;
+   activeShareUrl=button.dataset.shareUrl;
+   sharePreview.querySelector('.share-preview-thumb').src=button.dataset.thumb;
+   sharePreview.querySelector('.share-preview-title').textContent=f.title+' — KIPANDE CHA BURE '+number;
+   sharePreview.classList.add('open');
+  }));
+  sharePreview.querySelector('.share-whatsapp').addEventListener('click',()=>{
+   const text='Tazama '+f.title+' — KIPANDE CHA BURE '+sharePreview.querySelector('.share-preview-title').textContent.split('KIPANDE CHA BURE ').pop()+' kwenye NYG FILM: '+activeShareUrl;
+   window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener');
+  });
+  sharePreview.querySelector('.share-copy').addEventListener('click',async()=>{
+   const button=sharePreview.querySelector('.share-copy');
+   try{await navigator.clipboard.writeText(activeShareUrl);button.textContent='LINK IMENAKILIWA';}
+   catch(error){button.textContent='NAKILI HII LINK: '+activeShareUrl;}
+  });
   const close=()=>{modal.classList.remove('open');modal.querySelector('iframe').src='';modal.querySelector('.purchase-panel').hidden=true;modal.querySelector('.watch-more').hidden=false;};
   modal.querySelector('.clip-close').addEventListener('click',close);
   modal.addEventListener('click',event=>{if(event.target===modal)close();});
