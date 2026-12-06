@@ -3175,9 +3175,6 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           WHERE f.id = ? AND f.status = 'published'
         `).bind(filmId).first();
         if (!film) return reply({ error: 'Filamu haipatikani kwa sasa.' }, 404);
-        if (film.release_status !== 'released') {
-          return reply({ error: 'Season bado inaandaliwa. Oda zitafunguliwa baada ya episodes zote kukamilika.' }, 403);
-        }
         const orderCode = 'NYG-' + Date.now().toString(36).toUpperCase() +
           '-' + crypto.randomUUID().slice(0, 6).toUpperCase();
         const saved = await env.DB.prepare(`
@@ -3376,9 +3373,6 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           if (!order) return reply({ error: 'Oda haijapatikana.' }, 404);
           let watchUrl = null;
           if (status === 'paid') {
-            if (order.release_status !== 'released') {
-              return reply({ error: 'Malipo hayawezi kuthibitishwa kabla Season nzima haijatolewa.' }, 403);
-            }
             if (!/^[a-f0-9]{32}$/i.test(String(order.full_video_url || ''))) {
               return reply({ error: 'Video ID ya filamu hii haijawekwa. Rekebisha filamu kwanza.' }, 400);
             }
