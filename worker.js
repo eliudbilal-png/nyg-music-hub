@@ -2318,7 +2318,9 @@ if (path.startsWith('/api/testimonies/audio/') &&
 
 
     if (path.startsWith('/api/')) {
-      if (!await sessionValid(request, env)) {
+      // NYG FILM public catalog is intentionally public; only admin APIs require a session.
+      const isPublicFilmCatalog = path === '/api/films/public' && method === 'GET';
+      if (!isPublicFilmCatalog && !await sessionValid(request, env)) {
         return reply({ error: 'Tafadhali ingia kama admin.' }, 401);
       }
 
