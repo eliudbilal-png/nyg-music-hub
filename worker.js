@@ -2963,6 +2963,16 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           }
           if (!sameOrigin(request, url)) return reply({ error: 'Forbidden origin' }, 403);
           const data = await request.json().catch(() => null);
+          const editEpisodeId = Number(data?.episode_id);
+          const editTitle = String(data?.title || '').trim();
+          if (Number.isSafeInteger(editEpisodeId) && editEpisodeId > 0) {
+            if (!editTitle || editTitle.length > 200) return reply({ error: 'Weka title sahihi ya episode.' }, 400);
+            const updated = await env.DB.prepare(
+              "UPDATE nyg_film_episodes SET title = ?, updated_at = datetime('now') WHERE id = ?"
+            ).bind(editTitle, editEpisodeId).run();
+            if (!updated.meta.changes) return reply({ error: 'Episode haijapatikana.' }, 404);
+            return reply({ success: true, episode_id: editEpisodeId });
+          }
           const filmId = Number(data?.film_id), episodeNumber = Number(data?.episode_number);
           const title = String(data?.title || '').trim(), videoId = String(data?.video_id || '').trim();
           if (!Number.isSafeInteger(filmId) || filmId < 1 ||
