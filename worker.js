@@ -3282,7 +3282,6 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           }
           const otpData = await ehubOtpRequest(env, '/api/v1/otp/send', {
             to: savedPhone,
-            sender_id: '74d1856d-5dd7-4131-8be1-c5845ba4b147',
             length: 6,
             expires_in: 300,
             message: 'NYG FILM: Nambari yako ya uthibitisho ni {code}. Itumie ndani ya dakika 5. Usiishirikishe na mtu.'
