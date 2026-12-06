@@ -2839,6 +2839,27 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
     if (path === '/api/films/public' && method === 'GET') {
       if (!env.DB) return reply({ success: true, films: [] });
       try {
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_seasons (
+          film_id INTEGER PRIMARY KEY,
+          release_status TEXT NOT NULL DEFAULT 'in_production',
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )`).run();
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_episodes (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          film_id INTEGER NOT NULL,
+          episode_number INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          video_id TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'published',
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(film_id, episode_number)
+        )`).run();
+        await env.DB.prepare(`INSERT OR IGNORE INTO nyg_film_seasons (film_id) SELECT id FROM nyg_films`).run();
+        await env.DB.prepare(`INSERT OR IGNORE INTO nyg_film_episodes
+          (film_id, episode_number, title, video_id, status)
+          SELECT id, 1, 'EPISODE 01', full_video_url, 'published'
+          FROM nyg_films WHERE length(full_video_url) = 32`).run();
         const requestedId = url.searchParams.get('id');
         let result;
         if (requestedId !== null) {
@@ -2847,18 +2868,22 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
             return reply({ error: 'Namba ya filamu si sahihi.' }, 400);
           }
           const film = await env.DB.prepare(`
-            SELECT id, title, description, cover_url,
-                   preview_1_url, preview_2_url, preview_3_url, price_tsh
-            FROM nyg_films
-            WHERE id = ? AND status = 'published'
+            SELECT f.id, f.title, f.description, f.cover_url,
+                   f.preview_1_url, f.preview_2_url, f.preview_3_url, f.price_tsh,
+                   COALESCE(s.release_status, 'in_production') AS release_status
+            FROM nyg_films f
+            LEFT JOIN nyg_film_seasons s ON s.film_id = f.id
+            WHERE f.id = ? AND f.status = 'published'
           `).bind(id).first();
           result = { results: film ? [film] : [] };
         } else {
           result = await env.DB.prepare(`
-            SELECT id, title, description, cover_url, price_tsh
-            FROM nyg_films
-            WHERE status = 'published'
-            ORDER BY id DESC
+            SELECT f.id, f.title, f.description, f.cover_url, f.price_tsh,
+                   COALESCE(s.release_status, 'in_production') AS release_status
+            FROM nyg_films f
+            LEFT JOIN nyg_film_seasons s ON s.film_id = f.id
+            WHERE f.status = 'published'
+            ORDER BY f.id DESC
             LIMIT 100
           `).all();
         }
@@ -2875,7 +2900,9 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
       '/api/films/admin/create',
       '/api/films/admin/update',
       '/api/films/admin/status',
-      '/api/films/admin/delete'
+      '/api/films/admin/delete',
+      '/api/films/admin/episodes',
+      '/api/films/admin/season-status'
     ];
     if (filmAdminPaths.includes(path)) {
       if (!(await sessionValid(request, env))) {
@@ -2886,6 +2913,27 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
       }
 
       try {
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_seasons (
+          film_id INTEGER PRIMARY KEY,
+          release_status TEXT NOT NULL DEFAULT 'in_production',
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )`).run();
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_episodes (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          film_id INTEGER NOT NULL,
+          episode_number INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          video_id TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'published',
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(film_id, episode_number)
+        )`).run();
+        await env.DB.prepare(`INSERT OR IGNORE INTO nyg_film_seasons (film_id) SELECT id FROM nyg_films`).run();
+        await env.DB.prepare(`INSERT OR IGNORE INTO nyg_film_episodes
+          (film_id, episode_number, title, video_id, status)
+          SELECT id, 1, 'EPISODE 01', full_video_url, 'published'
+          FROM nyg_films WHERE length(full_video_url) = 32`).run();
         await env.DB.prepare(`
           CREATE TABLE IF NOT EXISTS nyg_films (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2903,13 +2951,62 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           )
         `).run();
 
+        if (path === '/api/films/admin/episodes' && ['GET', 'POST'].includes(method)) {
+          if (method === 'GET') {
+            const filmId = Number(url.searchParams.get('film_id'));
+            if (!Number.isSafeInteger(filmId) || filmId < 1) return reply({ error: 'Filamu haijachaguliwa.' }, 400);
+            const result = await env.DB.prepare(`
+              SELECT id, film_id, episode_number, title, video_id, status
+              FROM nyg_film_episodes WHERE film_id = ? ORDER BY episode_number ASC
+            `).bind(filmId).all();
+            return reply({ success: true, episodes: result.results || [] });
+          }
+          if (!sameOrigin(request, url)) return reply({ error: 'Forbidden origin' }, 403);
+          const data = await request.json().catch(() => null);
+          const filmId = Number(data?.film_id), episodeNumber = Number(data?.episode_number);
+          const title = String(data?.title || '').trim(), videoId = String(data?.video_id || '').trim();
+          if (!Number.isSafeInteger(filmId) || filmId < 1 ||
+              !Number.isSafeInteger(episodeNumber) || episodeNumber < 1 || episodeNumber > 500 ||
+              !title || title.length > 200 || !/^[a-f0-9]{32}$/i.test(videoId)) {
+            return reply({ error: 'Weka namba ya episode, title na Cloudflare Stream Video ID sahihi.' }, 400);
+          }
+          const film = await env.DB.prepare('SELECT id FROM nyg_films WHERE id = ?').bind(filmId).first();
+          if (!film) return reply({ error: 'Filamu haijapatikana.' }, 404);
+          try {
+            const saved = await env.DB.prepare(`
+              INSERT INTO nyg_film_episodes (film_id, episode_number, title, video_id, status)
+              VALUES (?, ?, ?, ?, 'published')
+            `).bind(filmId, episodeNumber, title, videoId).run();
+            return reply({ success: true, episode_id: saved.meta.last_row_id });
+          } catch {
+            return reply({ error: 'Namba hiyo ya episode tayari ipo. Tumia namba nyingine.' }, 409);
+          }
+        }
+
+        if (path === '/api/films/admin/season-status' && method === 'POST') {
+          if (!sameOrigin(request, url)) return reply({ error: 'Forbidden origin' }, 403);
+          const data = await request.json().catch(() => null);
+          const filmId = Number(data?.film_id), status = String(data?.release_status || '');
+          if (!Number.isSafeInteger(filmId) || filmId < 1 ||
+              !['in_production', 'completed', 'released'].includes(status)) return reply({ error: 'Hali ya Season si sahihi.' }, 400);
+          const current = await env.DB.prepare('SELECT release_status FROM nyg_film_seasons WHERE film_id = ?').bind(filmId).first();
+          if (!current) return reply({ error: 'Taarifa za Season hazijapatikana.' }, 404);
+          if (status === 'released' && current.release_status !== 'completed') {
+            return reply({ error: 'Kamilisha Season kwanza kabla ya kuifungua kwa malipo.' }, 409);
+          }
+          await env.DB.prepare(`UPDATE nyg_film_seasons SET release_status = ?, updated_at = datetime('now') WHERE film_id = ?`).bind(status, filmId).run();
+          return reply({ success: true, release_status: status });
+        }
+
         if (path === '/api/films/admin/list' && method === 'GET') {
           const result = await env.DB.prepare(`
-            SELECT id, title, description, cover_url,
-                   preview_1_url, preview_2_url, preview_3_url,
-                   price_tsh, full_video_url, status, created_at, updated_at
-            FROM nyg_films
-            ORDER BY id DESC
+            SELECT f.id, f.title, f.description, f.cover_url,
+                   f.preview_1_url, f.preview_2_url, f.preview_3_url,
+                   f.price_tsh, f.full_video_url, f.status, f.created_at, f.updated_at,
+                   COALESCE(s.release_status, 'in_production') AS release_status
+            FROM nyg_films f
+            LEFT JOIN nyg_film_seasons s ON s.film_id = f.id
+            ORDER BY f.id DESC
             LIMIT 200
           `).all();
           return reply({ success: true, films: result.results || [] });
