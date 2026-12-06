@@ -3252,16 +3252,26 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
               !['pending', 'paid'].includes(status)) {
             return reply({ error: 'Taarifa za oda si sahihi.' }, 400);
           }
+          await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_seasons (
+            film_id INTEGER PRIMARY KEY,
+            release_status TEXT NOT NULL DEFAULT 'in_production',
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+          )`).run();
           const order = await env.DB.prepare(`
             SELECT o.id, o.order_code, o.film_title, o.customer_name,
-                   o.customer_phone, o.payment_status, f.full_video_url
+                   o.customer_phone, o.payment_status, f.full_video_url,
+                   COALESCE(s.release_status, 'in_production') AS release_status
             FROM nyg_film_orders o
             LEFT JOIN nyg_films f ON f.id = o.film_id
+            LEFT JOIN nyg_film_seasons s ON s.film_id = o.film_id
             WHERE o.id = ?
           `).bind(id).first();
           if (!order) return reply({ error: 'Oda haijapatikana.' }, 404);
           let watchUrl = null;
           if (status === 'paid') {
+            if (order.release_status !== 'released') {
+              return reply({ error: 'Malipo hayawezi kuthibitishwa kabla Season nzima haijatolewa.' }, 403);
+            }
             if (!/^[a-f0-9]{32}$/i.test(String(order.full_video_url || ''))) {
               return reply({ error: 'Video ID ya filamu hii haijawekwa. Rekebisha filamu kwanza.' }, 400);
             }
