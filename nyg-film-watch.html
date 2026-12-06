@@ -23,6 +23,11 @@ button:disabled{opacity:.6}
 .player{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
 iframe{width:100%;height:100%;border:0;position:absolute;inset:0}
 .error{color:#fecaca}.muted{color:#a9bfd4;font-size:13px}
+.auth-form{display:grid;gap:10px;margin:18px auto;max-width:440px;text-align:left}
+.auth-form label{font-weight:bold;font-size:14px}
+.auth-form input{width:100%;padding:13px;border:1px solid #54799f;border-radius:8px;background:#07111f;color:#fff;font-size:16px}
+.auth-form button{width:100%;padding:13px;font-size:15px}
+.auth-status{min-height:24px;text-align:center;color:#c4d2e1}
 @media(max-width:520px){.episode{grid-template-columns:112px 1fr;padding:8px}.episode h2{font-size:14px}}
 </style>
 </head>
@@ -51,68 +56,113 @@ iframe{width:100%;height:100%;border:0;position:absolute;inset:0}
  let activeVideo=null;
  const code=new URLSearchParams(location.search).get('code')||'';
  if(!code){heading.textContent='Link haijakamilika';message.className='error';message.textContent='Hakuna namba ya oda kwenye link hii.';return;}
+ const deviceStorageKey='nyg_film_device_'+code;
+ let deviceId='';
  try{
-  const response=await fetch('/api/films/watch?code='+encodeURIComponent(code),{credentials:'same-origin',cache:'no-store'});
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok||data.success!==true)throw new Error(data.error||'Imeshindikana kufungua Season.');
-  heading.textContent=data.title||'Season yako';
-  message.textContent='Chagua episode unayotaka kutazama. Link hii inaruhusu kutazama ndani ya siku 10 tangu malipo kuthibitishwa.';
-  expiry.textContent='Ruhusa inaisha: '+new Date(data.access_expires_at).toLocaleString();
-  const episodes=Array.isArray(data.episodes)?data.episodes:[];
-  if(!episodes.length){message.textContent='Bado hakuna episodes zilizowekwa. Wasiliana na NYG FILM.';return;}
-  for(const episode of episodes){
-   const card=document.createElement('article');card.className='episode';
-   const image=document.createElement('img');image.src=episode.thumbnail_url;image.alt='Thumbnail '+episode.title;image.loading='lazy';
-   const info=document.createElement('div');
-   const title=document.createElement('h2');title.textContent='EPISODE '+String(episode.episode_number).padStart(2,'0')+' — '+episode.title;
-   const button=document.createElement('button');button.type='button';button.textContent='INAANDAA VIDEO...';button.disabled=true;
-   const video=document.createElement('video');
-   video.controls=true;video.playsInline=true;video.preload='auto';
-   video.style.cssText='display:none;width:100%;height:100%;background:#000';
-   playerHost.appendChild(video);
-   let hls=null,ready=false,playData=null;
-   const playDataPromise=fetch('/api/films/watch?code='+encodeURIComponent(code)+'&episode_id='+encodeURIComponent(episode.id),{credentials:'same-origin',cache:'no-store'})
-    .then(async playResponse=>{
-     playData=await playResponse.json().catch(()=>({}));
-     if(!playResponse.ok||playData.success!==true)throw new Error(playData.error||'Imeshindikana kuanzisha episode.');
-     const manifestUrl=playData.iframe_url.replace(/\/iframe(?:\?.*)?$/,'/manifest/video.m3u8');
-     if(window.Hls&&Hls.isSupported()){
-      await new Promise((resolve,reject)=>{
-       hls=new Hls({enableWorker:true});
-       hls.loadSource(manifestUrl);hls.attachMedia(video);
-       hls.on(Hls.Events.MANIFEST_PARSED,()=>resolve());
-       hls.on(Hls.Events.ERROR,(event,data)=>{if(data&&data.fatal)reject(new Error('Imeshindikana kuandaa video. Tafadhali jaribu tena.'));});
-      });
-     }else if(video.canPlayType('application/vnd.apple.mpegurl')){
-      video.src=manifestUrl;
-      await new Promise((resolve,reject)=>{
-       if(video.readyState>=2)return resolve();
-       video.addEventListener('loadedmetadata',resolve,{once:true});
-       video.addEventListener('error',()=>reject(new Error('Imeshindikana kupakia video.')),{once:true});
-      });
-     }else throw new Error('Kifaa hiki hakiungi mkono video player.');
-     video.muted=false;video.volume=1;ready=true;
-     return playData;
-    });
-   playDataPromise.then(()=>{button.disabled=false;button.textContent='▶ TAZAMA EPISODE';})
-    .catch(error=>{button.disabled=false;button.textContent='JARIBU TENA';button.title=error.message;});
-   button.addEventListener('click',()=>{
-    if(button.disabled||!ready)return;
-    if(activeVideo&&activeVideo!==video){activeVideo.pause();activeVideo.style.display='none';}
-    activeVideo=video;
-    document.getElementById('playingTitle').textContent=playData.title||title.textContent;
-    video.style.display='block';
-    playerWrap.classList.add('open');
-    playerWrap.scrollIntoView({behavior:'smooth',block:'start'});
-    video.muted=false;video.volume=1;
-    const attempt=video.play();
-    if(attempt&&typeof attempt.catch==='function'){
-     attempt.catch(error=>{message.className='error';message.textContent='Video haijaanza. Jaribu kubonyeza TAZAMA EPISODE tena.';});
-    }
-   });
-   info.append(title,button);card.append(image,info);list.appendChild(card);
+  deviceId=localStorage.getItem(deviceStorageKey)||'';
+  if(!/^[a-f0-9-]{36}$/i.test(deviceId)){
+   deviceId=crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,ch=>{const r=Math.random()*16|0;return(ch==='x'?r:(r&3|8)).toString(16);});
+   localStorage.setItem(deviceStorageKey,deviceId);
   }
- }catch(error){heading.textContent='Filamu haipatikani';message.className='error';message.textContent=error.message;}
+ }catch{deviceId=crypto.randomUUID?crypto.randomUUID():'nyg-'+Date.now()+'-'+Math.random().toString(16).slice(2);}
+ let currentOtpId='';
+ function showError(text){heading.textContent='Filamu haipatikani';message.className='error';message.textContent=text;}
+ function showOtpForm(statusText){
+  heading.textContent='Thibitisha namba yako';
+  message.className='';message.textContent='Weka namba ileile ya simu uliyotumia kuagiza filamu. Tutakutumia OTP kwa SMS kutoka NYGFILM.';
+  expiry.textContent='';list.innerHTML='';
+  const form=document.createElement('form');form.className='auth-form';
+  const label=document.createElement('label');label.textContent='NAMBA YA SIMU';
+  const phone=document.createElement('input');phone.type='tel';phone.inputMode='tel';phone.autocomplete='tel';phone.placeholder='Mfano: 0755XXXXXX';phone.required=true;
+  const send=document.createElement('button');send.type='submit';send.textContent='TUMA OTP KWA SMS';
+  const status=document.createElement('p');status.className='auth-status';status.textContent=statusText||'';
+  form.append(label,phone,send,status);list.appendChild(form);
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();send.disabled=true;status.textContent='Tunatuma OTP...';
+   try{
+    const res=await fetch('/api/films/otp/send',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,phone:phone.value.trim(),device_id:deviceId})});
+    const result=await res.json().catch(()=>({}));
+    if(!res.ok||result.success!==true)throw new Error(result.error||'OTP haikutumwa. Jaribu tena.');
+    currentOtpId=result.otp_id;showVerifyForm('OTP imetumwa kwa SMS. Ingiza tarakimu ulizopokea.');
+   }catch(error){status.textContent=error.message;send.disabled=false;}
+  });
+ }
+ function showVerifyForm(notice){
+  heading.textContent='Ingiza OTP';message.textContent='Tumetuma nambari ya uthibitisho kwa SMS. OTP inaisha baada ya dakika 5.';list.innerHTML='';
+  const form=document.createElement('form');form.className='auth-form';
+  const label=document.createElement('label');label.textContent='OTP YA TARAKIMU 6';
+  const otp=document.createElement('input');otp.type='text';otp.inputMode='numeric';otp.autocomplete='one-time-code';otp.maxLength=8;otp.pattern='[0-9]{4,8}';otp.placeholder='Ingiza OTP';otp.required=true;
+  const verify=document.createElement('button');verify.type='submit';verify.textContent='THIBITISHA NA FUNGUA EPISODES';
+  const status=document.createElement('p');status.className='auth-status';status.textContent=notice||'';
+  form.append(label,otp,verify,status);list.appendChild(form);
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();verify.disabled=true;status.textContent='Tunathibitisha OTP...';
+   try{
+    const res=await fetch('/api/films/otp/verify',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,otp_id:currentOtpId,otp:otp.value.trim(),device_id:deviceId})});
+    const result=await res.json().catch(()=>({}));
+    if(!res.ok||result.success!==true||result.verified!==true)throw new Error(result.error||'OTP haijathibitishwa.');
+    status.textContent='Namba imethibitishwa. Tunafungua episodes...';await loadSeason();
+   }catch(error){status.textContent=error.message;verify.disabled=false;}
+  });
+  const resend=document.createElement('button');resend.type='button';resend.textContent='TUMA OTP TENA';resend.style.background='#315575';
+  resend.addEventListener('click',()=>showOtpForm('Weka tena namba yako ili kutumiwa OTP mpya.'));
+  form.appendChild(resend);
+ }
+ async function loadSeason(){
+  try{
+   const response=await fetch('/api/films/watch?code='+encodeURIComponent(code),{credentials:'same-origin',cache:'no-store',headers:{'X-NYG-Device':deviceId}});
+   const data=await response.json().catch(()=>({}));
+   if(response.status===401&&data.auth_required){showOtpForm('');return;}
+   if(!response.ok||data.success!==true)throw new Error(data.error||'Imeshindikana kufungua Season.');
+   heading.textContent=data.title||'Season yako';message.textContent='Chagua episode unayotaka kutazama. Kifaa hiki kimesajiliwa kwa oda hii.';
+   expiry.textContent='Ruhusa inaisha: '+new Date(data.access_expires_at).toLocaleString();list.innerHTML='';
+   const episodes=Array.isArray(data.episodes)?data.episodes:[];
+   if(!episodes.length){message.textContent='Bado hakuna episodes zilizowekwa. Wasiliana na NYG FILM.';return;}
+   for(const episode of episodes){
+    const card=document.createElement('article');card.className='episode';
+    const image=document.createElement('img');image.src=episode.thumbnail_url;image.alt='Thumbnail '+episode.title;image.loading='lazy';
+    const info=document.createElement('div');const title=document.createElement('h2');
+    title.textContent='EPISODE '+String(episode.episode_number).padStart(2,'0')+' — '+episode.title;
+    const button=document.createElement('button');button.type='button';button.textContent='INAANDAA VIDEO...';button.disabled=true;
+    const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='auto';
+    video.style.cssText='display:none;width:100%;height:100%;background:#000';playerHost.appendChild(video);
+    let ready=false,playData=null;
+    const playDataPromise=fetch('/api/films/watch?code='+encodeURIComponent(code)+'&episode_id='+encodeURIComponent(episode.id),{credentials:'same-origin',cache:'no-store',headers:{'X-NYG-Device':deviceId}})
+     .then(async playResponse=>{
+      playData=await playResponse.json().catch(()=>({}));
+      if(!playResponse.ok||playData.success!==true)throw new Error(playData.error||'Imeshindikana kuanzisha episode.');
+      const manifestUrl=playData.iframe_url.replace(/\\/iframe(?:\\?.*)?$/,'/manifest/video.m3u8');
+      if(window.Hls&&Hls.isSupported()){
+       await new Promise((resolve,reject)=>{
+        const hls=new Hls({enableWorker:true});hls.loadSource(manifestUrl);hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED,()=>resolve());
+        hls.on(Hls.Events.ERROR,(event,data)=>{if(data&&data.fatal)reject(new Error('Imeshindikana kuandaa video. Tafadhali jaribu tena.'));});
+       });
+      }else if(video.canPlayType('application/vnd.apple.mpegurl')){
+       video.src=manifestUrl;
+       await new Promise((resolve,reject)=>{
+        if(video.readyState>=2)return resolve();
+        video.addEventListener('loadedmetadata',resolve,{once:true});
+        video.addEventListener('error',()=>reject(new Error('Imeshindikana kupakia video.')),{once:true});
+       });
+      }else throw new Error('Kifaa hiki hakiungi mkono video player.');
+      video.muted=false;video.volume=1;ready=true;return playData;
+     });
+    playDataPromise.then(()=>{button.disabled=false;button.textContent='▶ TAZAMA EPISODE';})
+     .catch(error=>{button.disabled=false;button.textContent='JARIBU TENA';button.title=error.message;});
+    button.addEventListener('click',()=>{
+     if(button.disabled||!ready)return;
+     if(activeVideo&&activeVideo!==video){activeVideo.pause();activeVideo.style.display='none';}
+     activeVideo=video;document.getElementById('playingTitle').textContent=playData.title||title.textContent;
+     video.style.display='block';playerWrap.classList.add('open');playerWrap.scrollIntoView({behavior:'smooth',block:'start'});
+     video.muted=false;video.volume=1;const attempt=video.play();
+     if(attempt&&typeof attempt.catch==='function')attempt.catch(()=>{message.className='error';message.textContent='Video haijaanza. Jaribu kubonyeza TAZAMA EPISODE tena.';});
+    });
+    info.append(title,button);card.append(image,info);list.appendChild(card);
+   }
+  }catch(error){showError(error.message);}
+ }
+ await loadSeason();
 })();
 </script>
 </body>
