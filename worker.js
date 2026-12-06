@@ -123,7 +123,7 @@ async function ehubSmsSend(env, phone, message) {
   const responseText = await response.text();
   let result = {};
   try { result = responseText ? JSON.parse(responseText) : {}; } catch {}
-  if (!response.ok || result?.success === false) {
+  if (!response.ok || result?.success !== true || !result?.data?.message_id) {
     const providerMessage = typeof result?.message === 'string' ? result.message :
       typeof result?.error === 'string' ? result.error : '';
     console.error('eHUB SMS response failure:', {
@@ -132,11 +132,11 @@ async function ehubSmsSend(env, phone, message) {
       providerMessage: providerMessage.slice(0, 300) || null,
       requestId: response.headers.get('x-request-id') || response.headers.get('cf-ray') || null
     });
-    const failure = new Error(providerMessage || 'eHUB haijakubali kutuma SMS.');
+    const failure = new Error(providerMessage || 'eHUB haijathibitisha kutuma SMS.');
     failure.status = response.status >= 400 ? response.status : 502;
     throw failure;
   }
-  return result;
+  return result.data;
 }
 
 async function sessionValid(request, env) {
@@ -3279,6 +3279,14 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
             attempts INTEGER NOT NULL DEFAULT 0,
             locked INTEGER NOT NULL DEFAULT 0,
             created_at INTEGER NOT NULL
+          )
+        `).run();
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS nyg_film_device_access (
+            order_code TEXT PRIMARY KEY,
+            phone TEXT NOT NULL,
+            device_hash TEXT NOT NULL,
+            verified_at TEXT NOT NULL DEFAULT (datetime('now'))
           )
         `).run();
 
