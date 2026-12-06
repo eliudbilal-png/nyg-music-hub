@@ -1288,7 +1288,26 @@ async function loadFilmsAdminList() {
             img.style.cssText = 'width:112px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;';
             const label = document.createElement('strong');
             label.textContent = 'EPISODE ' + String(episode.episode_number).padStart(2,'0') + ' — ' + episode.title;
-            row.append(img,label); episodeList.appendChild(row);
+            const rename = document.createElement('button');
+            rename.type = 'button';
+            rename.textContent = 'BADILI TITLE';
+            rename.style.cssText = 'padding:7px 9px;font-size:11px;margin-left:auto;';
+            rename.addEventListener('click', async () => {
+              const nextTitle = prompt('Andika title ya Episode ' + episode.episode_number, episode.title);
+              if (nextTitle === null || !nextTitle.trim()) return;
+              rename.disabled = true;
+              try {
+                const response = await fetch('/api/films/admin/episodes', {
+                  method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+                  body:JSON.stringify({episode_id:episode.id,title:nextTitle.trim()})
+                });
+                const data = await response.json().catch(()=>({}));
+                if (!response.ok || data.success !== true) throw new Error(data.error || 'Imeshindikana kubadili title.');
+                await refreshEpisodes();
+              } catch (error) { episodeMessage.textContent = error.message; }
+              finally { rename.disabled = false; }
+            });
+            row.append(img,label,rename); episodeList.appendChild(row);
           }
           if (!(data.episodes || []).length) episodeList.textContent = 'Bado hakuna episode.';
           episodeManager.dataset.loaded = 'yes';
