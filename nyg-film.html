@@ -167,7 +167,14 @@ footer strong{color:#fff}
    modal.classList.add('open');
   }));
   modal.querySelector('.watch-more').addEventListener('click',()=>{
-   modal.querySelector('.purchase-panel').hidden=false;
+   const panel=modal.querySelector('.purchase-panel');
+   if(f.release_status!=='released'){
+    panel.innerHTML='<p class="film-price">SEASON BADO INATENGENEZWA</p><p>Malipo ya TSh '+Number(f.price_tsh).toLocaleString('en-US')+' yatafunguliwa baada ya episodes zote za Season kukamilika na kuidhinishwa.</p>';
+    panel.hidden=false;
+    modal.querySelector('.watch-more').hidden=true;
+    return;
+   }
+   panel.hidden=false;
    modal.querySelector('.watch-more').hidden=true;
   });
   modal.querySelector('#filmOrderForm').addEventListener('submit',async event=>{
