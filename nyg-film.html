@@ -169,9 +169,7 @@ footer strong{color:#fff}
   modal.querySelector('.watch-more').addEventListener('click',()=>{
    const panel=modal.querySelector('.purchase-panel');
    if(f.release_status!=='released'){
-    const contactText='Habari NYG FILM, nimevutiwa na '+f.title+'. Naelewa bei ya Season nzima ni TSh '+Number(f.price_tsh).toLocaleString('en-US')+'. Naomba maelekezo ya malipo na ningependa kujadiliana kuhusu episodes zilizopo kwa sasa.';
-    const contactUrl='https://wa.me/255622436677?text='+encodeURIComponent(contactText);
-    panel.innerHTML='<p class="film-price">BEI YA SEASON NZIMA: TSh '+Number(f.price_tsh).toLocaleString('en-US')+'</p><p>Season bado inaandaliwa. Kwa sasa unaweza kuwasiliana nasi WhatsApp ili upokee maelekezo ya malipo na kujadiliana kuhusu episodes zilizopo.</p><a class="order-link" style="display:block;text-align:center;text-decoration:none;padding:14px;border-radius:9px;margin-top:14px" href="'+contactUrl+'" target="_blank" rel="noopener">PATA MAELEKEZO YA MALIPO WHATSAPP</a>';
+    panel.querySelector('.film-price').textContent='BEI YA SEASON NZIMA: '+formatPrice(f.price_tsh);
     panel.hidden=false;
     modal.querySelector('.watch-more').hidden=true;
     return;
