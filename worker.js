@@ -26,18 +26,81 @@ function normalizeTzPhone(value) {
   return '';
 }
 
-async function ehubOtpRequest(env, path, payload) {
+
+async function deriveFilmOtpEncryptionKey(env) {
+  if (!env.ADMIN_SESSION_SECRET) throw new Error('ADMIN_SESSION_SECRET haijawekwa.');
+  const material = await crypto.subtle.digest(
+    'SHA-256',
+    enc.encode(env.ADMIN_SESSION_SECRET + '|NYG-FILM-OTP-ENCRYPTION-V1')
+  );
+  return crypto.subtle.importKey('raw', material, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+function bytesToBase64Url(bytes) {
+  let binary = '';
+  for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+}
+
+function base64UrlToBytes(value) {
+  const base64 = String(value || '').replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64 + '='.repeat((4 - base64.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+
+async function encryptFilmOtp(env, otp) {
+  const key = await deriveFilmOtpEncryptionKey(env);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(otp));
+  return { iv: bytesToBase64Url(iv), ciphertext: bytesToBase64Url(encrypted) };
+}
+
+async function decryptFilmOtp(env, iv, ciphertext) {
+  const key = await deriveFilmOtpEncryptionKey(env);
+  const decrypted = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: base64UrlToBytes(iv) },
+    key,
+    base64UrlToBytes(ciphertext)
+  );
+  return new TextDecoder().decode(decrypted);
+}
+
+async function filmOtpHash(orderCode, otp, secret) {
+  const key = await crypto.subtle.importKey(
+    'raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+  );
+  const digest = await crypto.subtle.sign('HMAC', key, enc.encode(orderCode + ':' + otp));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function safeEqualText(left, right) {
+  left = String(left || '');
+  right = String(right || '');
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let i = 0; i < left.length; i++) difference |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return difference === 0;
+}
+
+async function ehubSmsSend(env, phone, message) {
   if (!env.EHUB_API_KEY || !env.EHUB_API_SECRET) {
     throw new Error('eHUB API credentials hazijawekwa kwenye Cloudflare.');
   }
+  const path = '/api/v1/sms/send';
+  const payload = {
+    to: phone,
+    message,
+    sender_id: '74d1856d-5dd7-4131-8be1-c5845ba4b147'
+  };
   const body = JSON.stringify(payload);
   const timestamp = String(Math.floor(Date.now() / 1000));
-  const signingText = timestamp + '\nPOST\n' + path + '\n' + body;
+  const signingText = timestamp + '\\nPOST\\n' + path + '\\n' + body;
   const key = await crypto.subtle.importKey(
     'raw', enc.encode(env.EHUB_API_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
   );
   const signatureBytes = await crypto.subtle.sign('HMAC', key, enc.encode(signingText));
-  const signature = Array.from(new Uint8Array(signatureBytes), b => b.toString(16).padStart(2, '0')).join('');
+  const signature = Array.from(new Uint8Array(signatureBytes), byte => byte.toString(16).padStart(2, '0')).join('');
   let response;
   try {
     response = await fetch('https://sms.ehub.co.tz' + path, {
@@ -51,56 +114,29 @@ async function ehubOtpRequest(env, path, payload) {
       },
       body
     });
-  } catch (fetchError) {
-    console.error('eHUB OTP network failure:', {
-      path,
-      errorName: fetchError?.name || 'FetchError'
-    });
-    const error = new Error('Cloudflare imeshindwa kuwasiliana na eHUB. Jaribu tena baadaye.');
-    error.status = 502;
-    throw error;
+  } catch (error) {
+    console.error('eHUB SMS network failure:', { errorName: error?.name || 'FetchError' });
+    const failure = new Error('Cloudflare imeshindwa kuwasiliana na eHUB. Jaribu tena baadaye.');
+    failure.status = 502;
+    throw failure;
   }
-
   const responseText = await response.text();
   let result = {};
-  let responseIsJson = false;
-  try {
-    result = responseText ? JSON.parse(responseText) : {};
-    responseIsJson = true;
-  } catch {
-    // eHUB/CDN may return an HTML or plain-text error page instead of JSON.
-  }
-
-  if (!response.ok || result?.success !== true) {
-    const providerMessage = typeof result?.message === 'string'
-      ? result.message
-      : typeof result?.error === 'string'
-        ? result.error
-        : '';
-    const contentType = response.headers.get('content-type') || 'unknown';
-    const requestId = response.headers.get('x-request-id') ||
-      response.headers.get('cf-ray') || '';
-
-    console.error('eHUB OTP response failure:', {
-      path,
+  try { result = responseText ? JSON.parse(responseText) : {}; } catch {}
+  if (!response.ok || result?.success === false) {
+    const providerMessage = typeof result?.message === 'string' ? result.message :
+      typeof result?.error === 'string' ? result.error : '';
+    console.error('eHUB SMS response failure:', {
       status: response.status,
       statusText: response.statusText,
-      contentType,
-      responseIsJson,
       providerMessage: providerMessage.slice(0, 300) || null,
-      requestId: requestId || null
+      requestId: response.headers.get('x-request-id') || response.headers.get('cf-ray') || null
     });
-
-    const message = providerMessage ||
-      (responseIsJson
-        ? 'eHUB haikukubali ombi la OTP.'
-        : 'eHUB imerudisha jibu lisilo JSON.');
-    const error = new Error(message);
-    error.status = response.status >= 400 ? response.status : 502;
-    throw error;
+    const failure = new Error(providerMessage || 'eHUB haijakubali kutuma SMS.');
+    failure.status = response.status >= 400 ? response.status : 502;
+    throw failure;
   }
-
-  return result.data || {};
+  return result;
 }
 
 async function sessionValid(request, env) {
@@ -3224,28 +3260,28 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
       }
     }
 
-    // NYG FILM - CUSTOMER OTP AND ONE-DEVICE ACCESS
+    // NYG FILM - CUSTOMER OTP AND ONE-DEVICE ACCESS (NYG-generated OTP via eHUB SMS)
     if ((path === '/api/films/otp/send' || path === '/api/films/otp/verify') && method === 'POST') {
       if (!sameOrigin(request, url)) return reply({ error: 'Ombi halijaruhusiwa.' }, 403);
       if (!env.DB) return reply({ error: 'Database haijaunganishwa.' }, 503);
+      if (!env.ADMIN_SESSION_SECRET) return reply({ error: 'Huduma ya OTP haijaandaliwa.' }, 503);
       try {
         await env.DB.prepare(`
-          CREATE TABLE IF NOT EXISTS nyg_film_otp_sessions (
-            otp_id TEXT PRIMARY KEY,
-            order_code TEXT NOT NULL,
-            phone TEXT NOT NULL,
-            device_hash TEXT NOT NULL,
-            created_at TEXT NOT NULL DEFAULT (datetime('now'))
-          )
-        `).run();
-        await env.DB.prepare(`
-          CREATE TABLE IF NOT EXISTS nyg_film_device_access (
+          CREATE TABLE IF NOT EXISTS nyg_film_otp_challenges (
             order_code TEXT PRIMARY KEY,
+            otp_id TEXT NOT NULL UNIQUE,
             phone TEXT NOT NULL,
             device_hash TEXT NOT NULL,
-            verified_at TEXT NOT NULL DEFAULT (datetime('now'))
+            otp_hash TEXT,
+            otp_ciphertext TEXT,
+            otp_iv TEXT,
+            expires_at INTEGER NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            locked INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
           )
         `).run();
+
         const data = await request.json().catch(() => null);
         const orderCode = String(data?.code || '').trim().toUpperCase();
         const deviceId = String(data?.device_id || '').trim();
@@ -3280,41 +3316,107 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           if (existingDevice && existingDevice.device_hash !== deviceHash) {
             return reply({ error: 'Oda hii tayari imesajiliwa kwenye kifaa kingine. Wasiliana na NYG FILM kubadilisha kifaa.' }, 409);
           }
-          const otpData = await ehubOtpRequest(env, '/api/v1/otp/send', {
-            to: savedPhone,
-            length: 6,
-            expires_in: 300,
-            message: 'NYG FILM: Nambari yako ya uthibitisho ni {code}. Itumie ndani ya dakika 5. Usiishirikishe na mtu.'
-          });
-          if (!otpData.otp_id) return reply({ error: 'eHUB haikurudisha OTP ID. Jaribu tena.' }, 502);
+
+          const now = Date.now();
+          const current = await env.DB.prepare(
+            'SELECT locked, expires_at FROM nyg_film_otp_challenges WHERE order_code = ?'
+          ).bind(orderCode).first();
+          if (current?.locked && Number(current.expires_at) > now) {
+            return reply({ error: 'OTP imefungwa baada ya majaribio matano yasiyofanikiwa. Wasiliana na NYG FILM.' }, 423);
+          }
+
+          const otp = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
+          const otpId = crypto.randomUUID();
+          const expiresAt = now + 5 * 60 * 1000;
+          const encrypted = await encryptFilmOtp(env, otp);
+          const otpHash = await filmOtpHash(orderCode, otp, env.ADMIN_SESSION_SECRET);
+
           await env.DB.prepare(`
-            INSERT INTO nyg_film_otp_sessions (otp_id, order_code, phone, device_hash)
-            VALUES (?, ?, ?, ?)
-          `).bind(String(otpData.otp_id), orderCode, savedPhone, deviceHash).run();
+            INSERT INTO nyg_film_otp_challenges
+              (order_code, otp_id, phone, device_hash, otp_hash, otp_ciphertext, otp_iv,
+               expires_at, attempts, locked, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
+            ON CONFLICT(order_code) DO UPDATE SET
+              otp_id = excluded.otp_id,
+              phone = excluded.phone,
+              device_hash = excluded.device_hash,
+              otp_hash = excluded.otp_hash,
+              otp_ciphertext = excluded.otp_ciphertext,
+              otp_iv = excluded.otp_iv,
+              expires_at = excluded.expires_at,
+              attempts = 0,
+              locked = 0,
+              created_at = excluded.created_at
+          `).bind(
+            orderCode, otpId, savedPhone, deviceHash, otpHash,
+            encrypted.ciphertext, encrypted.iv, expiresAt, now
+          ).run();
+
+          try {
+            await ehubSmsSend(
+              env,
+              savedPhone,
+              'NYG FILM: Nambari yako ya uthibitisho ni ' + otp +
+                '. Itumie ndani ya dakika 5. Usiishirikishe na mtu.'
+            );
+          } catch (smsError) {
+            await env.DB.prepare(
+              'DELETE FROM nyg_film_otp_challenges WHERE order_code = ? AND otp_id = ?'
+            ).bind(orderCode, otpId).run();
+            throw smsError;
+          }
+
           return reply({
             success: true,
-            otp_id: String(otpData.otp_id),
-            message: 'OTP imetumwa kwa SMS kwenye namba ya simu ya oda.'
+            otp_id: otpId,
+            expires_in: 300,
+            message: 'OTP imetumwa kwa SMS kwenye namba ya oda.'
           });
         }
 
         const otpId = String(data?.otp_id || '').trim();
         const otpCode = String(data?.otp || '').trim();
-        if (!/^[a-f0-9-]{36}$/i.test(otpId) || !/^\d{4,8}$/.test(otpCode)) {
-          return reply({ error: 'Weka OTP sahihi uliyopokea kwa SMS.' }, 400);
+        if (!/^[a-f0-9-]{36}$/i.test(otpId) || !/^\\d{6}$/.test(otpCode)) {
+          return reply({ error: 'Weka OTP sahihi ya tarakimu sita uliyopokea kwa SMS.' }, 400);
         }
-        const otpSession = await env.DB.prepare(`
-          SELECT otp_id, order_code, phone, device_hash
-          FROM nyg_film_otp_sessions WHERE otp_id = ? AND order_code = ?
-        `).bind(otpId, orderCode).first();
-        if (!otpSession || otpSession.device_hash !== deviceHash) {
+
+        const challenge = await env.DB.prepare(`
+          SELECT otp_id, phone, device_hash, otp_hash, expires_at, attempts, locked
+          FROM nyg_film_otp_challenges WHERE order_code = ?
+        `).bind(orderCode).first();
+        if (!challenge || challenge.otp_id !== otpId || challenge.device_hash !== deviceHash) {
           return reply({ error: 'Ombi la OTP halijapatikana. Omba nambari mpya.' }, 404);
         }
-        const verified = await ehubOtpRequest(env, '/api/v1/otp/verify', {
-          otp_id: otpId,
-          code: otpCode
-        });
-        if (verified.verified !== true) return reply({ error: 'OTP haijathibitishwa. Hakiki nambari uliyoingiza.' }, 422);
+        if (challenge.locked) {
+          return reply({ error: 'OTP imefungwa baada ya majaribio matano yasiyofanikiwa. Wasiliana na NYG FILM.' }, 423);
+        }
+        if (Number(challenge.expires_at) <= Date.now()) {
+          await env.DB.prepare(
+            'DELETE FROM nyg_film_otp_challenges WHERE order_code = ?'
+          ).bind(orderCode).run();
+          return reply({ error: 'Muda wa OTP umeisha. Omba nambari mpya.' }, 410);
+        }
+
+        const submittedHash = await filmOtpHash(orderCode, otpCode, env.ADMIN_SESSION_SECRET);
+        if (!safeEqualText(submittedHash, challenge.otp_hash)) {
+          const attempts = Number(challenge.attempts || 0) + 1;
+          const locked = attempts >= 5 ? 1 : 0;
+          await env.DB.prepare(`
+            UPDATE nyg_film_otp_challenges
+            SET attempts = ?, locked = ?,
+                otp_hash = CASE WHEN ? = 1 THEN NULL ELSE otp_hash END,
+                otp_ciphertext = CASE WHEN ? = 1 THEN NULL ELSE otp_ciphertext END,
+                otp_iv = CASE WHEN ? = 1 THEN NULL ELSE otp_iv END
+            WHERE order_code = ? AND otp_id = ?
+          `).bind(attempts, locked, locked, locked, locked, orderCode, otpId).run();
+          if (locked) {
+            return reply({ error: 'Umeingiza OTP isiyo sahihi mara tano. Uthibitishaji umefungwa; wasiliana na NYG FILM.' }, 423);
+          }
+          return reply({
+            error: 'OTP si sahihi. Umebakiza majaribio ' + (5 - attempts) + '.'
+          }, 422);
+        }
+
         const currentDevice = await env.DB.prepare(
           'SELECT device_hash FROM nyg_film_device_access WHERE order_code = ?'
         ).bind(orderCode).first();
@@ -3326,14 +3428,20 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           VALUES (?, ?, ?)
           ON CONFLICT(order_code) DO NOTHING
         `).bind(orderCode, savedPhone, deviceHash).run();
-        const locked = await env.DB.prepare(
+        const lockedDevice = await env.DB.prepare(
           'SELECT device_hash FROM nyg_film_device_access WHERE order_code = ?'
         ).bind(orderCode).first();
-        if (!locked || locked.device_hash !== deviceHash) {
+        if (!lockedDevice || lockedDevice.device_hash !== deviceHash) {
           return reply({ error: 'Oda hii imesajiliwa kwenye kifaa kingine.' }, 409);
         }
-        await env.DB.prepare('DELETE FROM nyg_film_otp_sessions WHERE otp_id = ?').bind(otpId).run();
-        return reply({ success: true, verified: true, message: 'Namba imethibitishwa. Kifaa hiki kimesajiliwa.' });
+        await env.DB.prepare(
+          'DELETE FROM nyg_film_otp_challenges WHERE order_code = ?'
+        ).bind(orderCode).run();
+        return reply({
+          success: true,
+          verified: true,
+          message: 'Namba imethibitishwa. Kifaa hiki kimesajiliwa.'
+        });
       } catch (error) {
         console.error('NYG Film OTP error:', error);
         return reply({ error: error.message || 'Imeshindikana kuthibitisha namba. Jaribu tena.' }, error.status || 500);
@@ -3571,7 +3679,55 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
             LEFT JOIN nyg_films f ON f.id = o.film_id
             ORDER BY o.id DESC LIMIT 300
           `).all();
-          return reply({ success: true, orders: result.results || [] });
+          const orders = result.results || [];
+          try {
+            await env.DB.prepare(`
+              CREATE TABLE IF NOT EXISTS nyg_film_otp_challenges (
+                order_code TEXT PRIMARY KEY,
+                otp_id TEXT NOT NULL UNIQUE,
+                phone TEXT NOT NULL,
+                device_hash TEXT NOT NULL,
+                otp_hash TEXT,
+                otp_ciphertext TEXT,
+                otp_iv TEXT,
+                expires_at INTEGER NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                locked INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+              )
+            `).run();
+            const now = Date.now();
+            await env.DB.prepare(
+              'DELETE FROM nyg_film_otp_challenges WHERE expires_at <= ?'
+            ).bind(now).run();
+            const activeOtps = await env.DB.prepare(`
+              SELECT order_code, otp_ciphertext, otp_iv, expires_at, attempts
+              FROM nyg_film_otp_challenges
+              WHERE expires_at > ? AND locked = 0 AND otp_ciphertext IS NOT NULL
+            `).bind(now).all();
+            const otpByOrder = new Map();
+            for (const challenge of activeOtps.results || []) {
+              try {
+                const otpCode = await decryptFilmOtp(
+                  env, challenge.otp_iv, challenge.otp_ciphertext
+                );
+                otpByOrder.set(challenge.order_code, {
+                  otp_code: otpCode,
+                  otp_expires_at: new Date(Number(challenge.expires_at)).toISOString(),
+                  otp_attempts: Number(challenge.attempts || 0)
+                });
+              } catch (decryptError) {
+                console.error('NYG Film admin OTP decrypt error:', decryptError?.name || 'DecryptError');
+              }
+            }
+            for (const order of orders) {
+              const activeOtp = otpByOrder.get(order.order_code);
+              if (activeOtp) Object.assign(order, activeOtp);
+            }
+          } catch (otpAdminError) {
+            console.error('NYG Film admin OTP list error:', otpAdminError?.name || 'OtpAdminError');
+          }
+          return reply({ success: true, orders });
         }
         if (path === '/api/films/admin/order-status' && method === 'POST') {
           if (!sameOrigin(request, url)) return reply({ error: 'Forbidden origin' }, 403);
