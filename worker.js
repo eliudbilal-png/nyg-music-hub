@@ -14,6 +14,50 @@ async function sign(value, secret) {
   return base64url(await crypto.subtle.sign('HMAC', key, enc.encode(value)));
 }
 
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest('SHA-256', enc.encode(String(value)));
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function normalizeTzPhone(value) {
+  let digits = String(value || '').replace(/[^0-9]/g, '');
+  if (digits.startsWith('0')) digits = '255' + digits.slice(1);
+  if (digits.startsWith('255')) return digits;
+  return '';
+}
+
+async function ehubOtpRequest(env, path, payload) {
+  if (!env.EHUB_API_KEY || !env.EHUB_API_SECRET) {
+    throw new Error('eHUB API credentials hazijawekwa kwenye Cloudflare.');
+  }
+  const body = JSON.stringify(payload);
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signingText = timestamp + '\nPOST\n' + path + '\n' + body;
+  const key = await crypto.subtle.importKey(
+    'raw', enc.encode(env.EHUB_API_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+  );
+  const signatureBytes = await crypto.subtle.sign('HMAC', key, enc.encode(signingText));
+  const signature = Array.from(new Uint8Array(signatureBytes), b => b.toString(16).padStart(2, '0')).join('');
+  const response = await fetch('https://sms.ehub.co.tz' + path, {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + env.EHUB_API_KEY,
+      'X-Timestamp': timestamp,
+      'X-Signature': signature,
+      'Content-Type': 'application/json'
+    },
+    body
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.success !== true) {
+    console.error('eHUB OTP request failed:', response.status, result?.message || 'unknown error');
+    const error = new Error(result?.message || 'Huduma ya OTP haikupatikana. Jaribu tena.');
+    error.status = response.status;
+    throw error;
+  }
+  return result.data || {};
+}
+
 async function sessionValid(request, env) {
   if (!env.ADMIN_SESSION_SECRET) return false;
   const token = (request.headers.get('Cookie') || '').split(';').map(v => v.trim()).find(v => v.startsWith('nyg_admin='))?.slice(10);
@@ -2321,7 +2365,8 @@ if (path.startsWith('/api/testimonies/audio/') &&
       // NYG FILM public catalog is intentionally public; only admin APIs require a session.
       const isPublicFilmCatalog = path === '/api/films/public' && method === 'GET';
       const isCustomerFilmPlayback = path === '/api/films/watch' && method === 'GET';
-      if (!isPublicFilmCatalog && !isCustomerFilmPlayback && !await sessionValid(request, env)) {
+      const isPublicFilmOtp = ['/api/films/otp/send', '/api/films/otp/verify'].includes(path) && method === 'POST';
+      if (!isPublicFilmCatalog && !isCustomerFilmPlayback && !isPublicFilmOtp && !await sessionValid(request, env)) {
         return reply({ error: 'Tafadhali ingia kama admin.' }, 401);
       }
 
@@ -3134,6 +3179,123 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
       }
     }
 
+    // NYG FILM - CUSTOMER OTP AND ONE-DEVICE ACCESS
+    if ((path === '/api/films/otp/send' || path === '/api/films/otp/verify') && method === 'POST') {
+      if (!sameOrigin(request, url)) return reply({ error: 'Ombi halijaruhusiwa.' }, 403);
+      if (!env.DB) return reply({ error: 'Database haijaunganishwa.' }, 503);
+      try {
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS nyg_film_otp_sessions (
+            otp_id TEXT PRIMARY KEY,
+            order_code TEXT NOT NULL,
+            phone TEXT NOT NULL,
+            device_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+          )
+        `).run();
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS nyg_film_device_access (
+            order_code TEXT PRIMARY KEY,
+            phone TEXT NOT NULL,
+            device_hash TEXT NOT NULL,
+            verified_at TEXT NOT NULL DEFAULT (datetime('now'))
+          )
+        `).run();
+        const data = await request.json().catch(() => null);
+        const orderCode = String(data?.code || '').trim().toUpperCase();
+        const deviceId = String(data?.device_id || '').trim();
+        if (!/^NYG-[A-Z0-9]+-[A-F0-9]{6}$/.test(orderCode) ||
+            !/^[a-f0-9-]{36}$/i.test(deviceId)) {
+          return reply({ error: 'Link au utambulisho wa kifaa si sahihi.' }, 400);
+        }
+        const deviceHash = await sha256Hex(deviceId);
+        const order = await env.DB.prepare(`
+          SELECT order_code, customer_phone, payment_status, paid_at
+          FROM nyg_film_orders WHERE order_code = ? LIMIT 1
+        `).bind(orderCode).first();
+        if (!order || order.payment_status !== 'paid' || !order.paid_at) {
+          return reply({ error: 'Oda hii bado haijalipiwa au haijathibitishwa.' }, 403);
+        }
+        const paidAt = Date.parse(String(order.paid_at).replace(' ', 'T') + 'Z');
+        if (!Number.isFinite(paidAt) || Date.now() > paidAt + 10 * 24 * 60 * 60 * 1000) {
+          return reply({ error: 'Muda wa siku 10 wa kutazama filamu hii umeisha.' }, 410);
+        }
+        const savedPhone = normalizeTzPhone(order.customer_phone);
+        if (!savedPhone) return reply({ error: 'Namba ya simu ya oda si sahihi. Wasiliana na NYG FILM.' }, 400);
+
+        const existingDevice = await env.DB.prepare(
+          'SELECT device_hash FROM nyg_film_device_access WHERE order_code = ?'
+        ).bind(orderCode).first();
+
+        if (path === '/api/films/otp/send') {
+          const submittedPhone = normalizeTzPhone(data?.phone);
+          if (!submittedPhone || submittedPhone !== savedPhone) {
+            return reply({ error: 'Tumia namba ileile ya simu uliyoweka wakati wa kuagiza filamu.' }, 403);
+          }
+          if (existingDevice && existingDevice.device_hash !== deviceHash) {
+            return reply({ error: 'Oda hii tayari imesajiliwa kwenye kifaa kingine. Wasiliana na NYG FILM kubadilisha kifaa.' }, 409);
+          }
+          const otpData = await ehubOtpRequest(env, '/api/v1/otp/send', {
+            to: savedPhone,
+            sender_id: '74d1856d-5dd7-4131-8be1-c5845ba4b147',
+            length: 6,
+            expires_in: 300,
+            message: 'NYG FILM: Nambari yako ya uthibitisho ni {code}. Itumie ndani ya dakika 5. Usiishirikishe na mtu.'
+          });
+          if (!otpData.otp_id) return reply({ error: 'eHUB haikurudisha OTP ID. Jaribu tena.' }, 502);
+          await env.DB.prepare(`
+            INSERT INTO nyg_film_otp_sessions (otp_id, order_code, phone, device_hash)
+            VALUES (?, ?, ?, ?)
+          `).bind(String(otpData.otp_id), orderCode, savedPhone, deviceHash).run();
+          return reply({
+            success: true,
+            otp_id: String(otpData.otp_id),
+            message: 'OTP imetumwa kwa SMS kwenye namba ya simu ya oda.'
+          });
+        }
+
+        const otpId = String(data?.otp_id || '').trim();
+        const otpCode = String(data?.otp || '').trim();
+        if (!/^[a-f0-9-]{36}$/i.test(otpId) || !/^\d{4,8}$/.test(otpCode)) {
+          return reply({ error: 'Weka OTP sahihi uliyopokea kwa SMS.' }, 400);
+        }
+        const otpSession = await env.DB.prepare(`
+          SELECT otp_id, order_code, phone, device_hash
+          FROM nyg_film_otp_sessions WHERE otp_id = ? AND order_code = ?
+        `).bind(otpId, orderCode).first();
+        if (!otpSession || otpSession.device_hash !== deviceHash) {
+          return reply({ error: 'Ombi la OTP halijapatikana. Omba nambari mpya.' }, 404);
+        }
+        const verified = await ehubOtpRequest(env, '/api/v1/otp/verify', {
+          otp_id: otpId,
+          code: otpCode
+        });
+        if (verified.verified !== true) return reply({ error: 'OTP haijathibitishwa. Hakiki nambari uliyoingiza.' }, 422);
+        const currentDevice = await env.DB.prepare(
+          'SELECT device_hash FROM nyg_film_device_access WHERE order_code = ?'
+        ).bind(orderCode).first();
+        if (currentDevice && currentDevice.device_hash !== deviceHash) {
+          return reply({ error: 'Oda hii tayari imesajiliwa kwenye kifaa kingine. Wasiliana na NYG FILM.' }, 409);
+        }
+        await env.DB.prepare(`
+          INSERT INTO nyg_film_device_access (order_code, phone, device_hash)
+          VALUES (?, ?, ?)
+          ON CONFLICT(order_code) DO NOTHING
+        `).bind(orderCode, savedPhone, deviceHash).run();
+        const locked = await env.DB.prepare(
+          'SELECT device_hash FROM nyg_film_device_access WHERE order_code = ?'
+        ).bind(orderCode).first();
+        if (!locked || locked.device_hash !== deviceHash) {
+          return reply({ error: 'Oda hii imesajiliwa kwenye kifaa kingine.' }, 409);
+        }
+        await env.DB.prepare('DELETE FROM nyg_film_otp_sessions WHERE otp_id = ?').bind(otpId).run();
+        return reply({ success: true, verified: true, message: 'Namba imethibitishwa. Kifaa hiki kimesajiliwa.' });
+      } catch (error) {
+        console.error('NYG Film OTP error:', error);
+        return reply({ error: error.message || 'Imeshindikana kuthibitisha namba. Jaribu tena.' }, error.status || 500);
+      }
+    }
+
     // NYG FILM - CUSTOMER ORDERS (manual payment confirmation)
     if (path === '/api/films/orders' && method === 'POST') {
       if (!sameOrigin(request, url)) return reply({ error: 'Ombi halijakubaliwa.' }, 403);
@@ -3233,6 +3395,26 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
         const accessEndsAt = paidAt + 10 * 24 * 60 * 60 * 1000;
         if (!Number.isFinite(paidAt) || Date.now() > accessEndsAt) {
           return reply({ error: 'Muda wa siku 10 wa kutazama filamu hii umeisha.' }, 410);
+        }
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_device_access (
+          order_code TEXT PRIMARY KEY,
+          phone TEXT NOT NULL,
+          device_hash TEXT NOT NULL,
+          verified_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )`).run();
+        const deviceId = String(request.headers.get('X-NYG-Device') || '').trim();
+        if (!/^[a-f0-9-]{36}$/i.test(deviceId)) {
+          return reply({ error: 'Thibitisha namba yako ya simu kwanza.', auth_required: true }, 401);
+        }
+        const deviceHash = await sha256Hex(deviceId);
+        const deviceAccess = await env.DB.prepare(
+          'SELECT device_hash FROM nyg_film_device_access WHERE order_code = ?'
+        ).bind(orderCode).first();
+        if (!deviceAccess) {
+          return reply({ error: 'Thibitisha namba yako kwa OTP ili kufungua episodes.', auth_required: true }, 401);
+        }
+        if (deviceAccess.device_hash !== deviceHash) {
+          return reply({ error: 'Link hii imesajiliwa kwenye kifaa kingine. Wasiliana na NYG FILM kubadilisha kifaa.' }, 403);
         }
         await env.DB.prepare(`INSERT OR IGNORE INTO nyg_film_episodes
           (film_id, episode_number, title, video_id, status)
