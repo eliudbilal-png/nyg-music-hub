@@ -35,7 +35,7 @@ iframe{width:100%;height:100%;border:0;position:absolute;inset:0}
 <div id="episodes" class="episodes"></div>
 <div id="playerWrap" class="player-wrap">
   <h2 id="playingTitle"></h2>
-  <div class="player"><video id="episodeVideo" controls playsinline preload="auto" style="width:100%;height:100%;display:block;background:#000"></video></div>
+  <div class="player" id="playerHost"></div>
 </div>
 </section></main>
 <footer>NYG GROUP SONGEA • Songea, Tanzania</footer>
@@ -47,8 +47,8 @@ iframe{width:100%;height:100%;border:0;position:absolute;inset:0}
  const expiry=document.getElementById('expiry');
  const list=document.getElementById('episodes');
  const playerWrap=document.getElementById('playerWrap');
- const video=document.getElementById('episodeVideo');
- const hlsPlayers=new Map();
+ const playerHost=document.getElementById('playerHost');
+ let activeVideo=null;
  const code=new URLSearchParams(location.search).get('code')||'';
  if(!code){heading.textContent='Link haijakamilika';message.className='error';message.textContent='Hakuna namba ya oda kwenye link hii.';return;}
  try{
@@ -66,12 +66,16 @@ iframe{width:100%;height:100%;border:0;position:absolute;inset:0}
    const info=document.createElement('div');
    const title=document.createElement('h2');title.textContent='EPISODE '+String(episode.episode_number).padStart(2,'0')+' — '+episode.title;
    const button=document.createElement('button');button.type='button';button.textContent='INAANDAA VIDEO...';button.disabled=true;
-   let hls=null,ready=false,manifestUrl='',playData=null;
+   const video=document.createElement('video');
+   video.controls=true;video.playsInline=true;video.preload='auto';
+   video.style.cssText='display:none;width:100%;height:100%;background:#000';
+   playerHost.appendChild(video);
+   let hls=null,ready=false,playData=null;
    const playDataPromise=fetch('/api/films/watch?code='+encodeURIComponent(code)+'&episode_id='+encodeURIComponent(episode.id),{credentials:'same-origin',cache:'no-store'})
     .then(async playResponse=>{
      playData=await playResponse.json().catch(()=>({}));
      if(!playResponse.ok||playData.success!==true)throw new Error(playData.error||'Imeshindikana kuanzisha episode.');
-     manifestUrl=playData.iframe_url.replace(/\/iframe(?:\?.*)?$/,'/manifest/video.m3u8');
+     const manifestUrl=playData.iframe_url.replace(/\/iframe(?:\?.*)?$/,'/manifest/video.m3u8');
      if(window.Hls&&Hls.isSupported()){
       await new Promise((resolve,reject)=>{
        hls=new Hls({enableWorker:true});
@@ -94,14 +98,16 @@ iframe{width:100%;height:100%;border:0;position:absolute;inset:0}
     .catch(error=>{button.disabled=false;button.textContent='JARIBU TENA';button.title=error.message;});
    button.addEventListener('click',()=>{
     if(button.disabled||!ready)return;
+    if(activeVideo&&activeVideo!==video){activeVideo.pause();activeVideo.style.display='none';}
+    activeVideo=video;
     document.getElementById('playingTitle').textContent=playData.title||title.textContent;
+    video.style.display='block';
     playerWrap.classList.add('open');
     playerWrap.scrollIntoView({behavior:'smooth',block:'start'});
     video.muted=false;video.volume=1;
-    // Native video element is on this page, so play() is called directly in the tap handler.
     const attempt=video.play();
     if(attempt&&typeof attempt.catch==='function'){
-     attempt.catch(error=>{message.className='error';message.textContent='Video haijaanza. Jaribu kugusa TAZAMA EPISODE tena.';});
+     attempt.catch(error=>{message.className='error';message.textContent='Video haijaanza. Jaribu kubonyeza TAZAMA EPISODE tena.';});
     }
    });
    info.append(title,button);card.append(image,info);list.appendChild(card);
