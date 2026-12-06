@@ -1251,12 +1251,87 @@ async function loadFilmsAdminList() {
       const title = document.createElement('h4');
       title.textContent = '#' + film.id + ' — ' + film.title;
       const details = document.createElement('p');
-      details.textContent = 'BEI: TSh ' + Number(film.price_tsh).toLocaleString('en-US') +
-        ' | HALI: ' + (film.status === 'published' ? 'PUBLISHED' : 'DRAFT');
+      details.textContent = 'BEI YA SEASON: TSh ' + Number(film.price_tsh).toLocaleString('en-US') +
+        ' | HALI YA FILAMU: ' + (film.status === 'published' ? 'PUBLISHED' : 'DRAFT') +
+        ' | SEASON: ' + String(film.release_status || 'in_production').toUpperCase();
       const previews = document.createElement('p');
       previews.textContent = 'Vipande vya bure: ' +
         [film.preview_1_url, film.preview_2_url, film.preview_3_url].filter(Boolean).length + '/3';
       card.append(title, details, previews);
+
+      const episodeManager = document.createElement('div');
+      episodeManager.style.cssText = 'display:none;text-align:left;border:1px solid #426487;border-radius:9px;padding:12px;margin:12px 0;background:#0b1d33;';
+      const episodeToggle = document.createElement('button');
+      episodeToggle.type = 'button';
+      episodeToggle.textContent = 'SIMAMIA EPISODES';
+      episodeToggle.style.background = '#0f766e';
+      episodeToggle.addEventListener('click', async () => {
+        const opening = episodeManager.style.display === 'none';
+        episodeManager.style.display = opening ? 'block' : 'none';
+        if (!opening || episodeManager.dataset.loaded === 'yes') return;
+        episodeManager.innerHTML = '<h4>EPISODES ZA ' + String(film.title).replace(/[&<>]/g, '') + '</h4><p>Episode 01 iliyopo kwenye Full Film ID imehamishwa moja kwa moja kama Episode 01. Thumbnail hutokana na video.</p><div class="episode-existing">Inapakia episodes...</div><form class="episode-add-form"><label>EPISODE NUMBER</label><input name="episode_number" type="number" min="1" max="500" required><label>EPISODE TITLE</label><input name="title" type="text" maxlength="200" required><label>CLOUDFLARE STREAM VIDEO ID</label><input name="video_id" type="text" maxlength="32" placeholder="Herufi/namba 32" required><button type="submit">ONGEZA EPISODE</button><p class="episode-message" role="status"></p></form><hr><label>HALI YA SEASON</label><select class="season-status"><option value="in_production">IN PRODUCTION — bado inaendelea</option><option value="completed">COMPLETED — episodes zote zimekamilika</option><option value="released">RELEASED — fungua malipo</option></select><button type="button" class="save-season-status">HIFADHI HALI YA SEASON</button><p class="season-message" role="status"></p>';
+        const episodeList = episodeManager.querySelector('.episode-existing');
+        const episodeMessage = episodeManager.querySelector('.episode-message');
+        const seasonSelect = episodeManager.querySelector('.season-status');
+        const seasonMessage = episodeManager.querySelector('.season-message');
+        const refreshEpisodes = async () => {
+          const response = await fetch('/api/films/admin/episodes?film_id=' + film.id, {credentials:'same-origin',cache:'no-store'});
+          const data = await response.json().catch(()=>({}));
+          if (!response.ok || data.success !== true) throw new Error(data.error || 'Imeshindikana kusoma episodes.');
+          episodeList.replaceChildren();
+          for (const episode of (data.episodes || [])) {
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex;gap:10px;align-items:center;margin:10px 0;';
+            const img = document.createElement('img');
+            img.src = 'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/' + encodeURIComponent(episode.video_id) + '/thumbnails/thumbnail.jpg';
+            img.alt = 'Episode thumbnail';
+            img.style.cssText = 'width:112px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;';
+            const label = document.createElement('strong');
+            label.textContent = 'EPISODE ' + String(episode.episode_number).padStart(2,'0') + ' — ' + episode.title;
+            row.append(img,label); episodeList.appendChild(row);
+          }
+          if (!(data.episodes || []).length) episodeList.textContent = 'Bado hakuna episode.';
+          episodeManager.dataset.loaded = 'yes';
+        };
+        try {
+          await refreshEpisodes();
+          seasonSelect.value = film.release_status || 'in_production';
+        } catch (error) { episodeList.textContent = error.message; }
+        episodeManager.querySelector('.episode-add-form').addEventListener('submit', async event => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const button = form.querySelector('button[type="submit"]');
+          button.disabled = true; episodeMessage.textContent = 'Inahifadhi episode...';
+          try {
+            const response = await fetch('/api/films/admin/episodes', {
+              method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+              body:JSON.stringify({film_id:film.id,episode_number:Number(form.elements.episode_number.value),title:form.elements.title.value.trim(),video_id:form.elements.video_id.value.trim()})
+            });
+            const data = await response.json().catch(()=>({}));
+            if (!response.ok || data.success !== true) throw new Error(data.error || 'Imeshindikana kuhifadhi episode.');
+            form.reset(); episodeMessage.textContent = 'Episode imeongezwa.';
+            await refreshEpisodes();
+          } catch (error) { episodeMessage.textContent = error.message; }
+          finally { button.disabled = false; }
+        });
+        episodeManager.querySelector('.save-season-status').addEventListener('click', async () => {
+          const status = seasonSelect.value;
+          if (status === 'released' && !confirm('Unathibitisha kuwa Season nzima imekamilika na unataka kufungua malipo ya TSh ' + Number(film.price_tsh).toLocaleString('en-US') + '?')) return;
+          try {
+            const response = await fetch('/api/films/admin/season-status', {
+              method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+              body:JSON.stringify({film_id:film.id,release_status:status})
+            });
+            const data = await response.json().catch(()=>({}));
+            if (!response.ok || data.success !== true) throw new Error(data.error || 'Imeshindikana kubadilisha hali.');
+            seasonMessage.textContent = 'Hali ya Season imehifadhiwa: ' + status.toUpperCase();
+            film.release_status = status;
+            await loadFilmsAdminList();
+          } catch (error) { seasonMessage.textContent = error.message; }
+        });
+      });
+      card.appendChild(episodeToggle);
+      card.appendChild(episodeManager);
 
       const edit = document.createElement('button');
       edit.type = 'button';
