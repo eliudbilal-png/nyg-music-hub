@@ -95,7 +95,7 @@ async function ehubSmsSend(env, phone, message) {
   };
   const body = JSON.stringify(payload);
   const timestamp = String(Math.floor(Date.now() / 1000));
-  const signingText = timestamp + '\\nPOST\\n' + path + '\\n' + body;
+  const signingText = timestamp + '\nPOST\n' + path + '\n' + body;
   const key = await crypto.subtle.importKey(
     'raw', enc.encode(env.EHUB_API_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
   );
