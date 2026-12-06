@@ -1171,6 +1171,15 @@ async function loadFilmOrdersAdminList() {
       state.textContent = 'MALIPO: ' + (order.payment_status === 'paid' ? 'IMELIPWA' : 'PENDING');
       state.style.fontWeight = 'bold';
       state.style.color = order.payment_status === 'paid' ? '#86efac' : '#fcd34d';
+      const otpInfo = document.createElement('p');
+      if (order.otp_code) {
+        otpInfo.textContent = 'OTP YA MTEJA: ' + order.otp_code +
+          ' | Inaisha: ' + new Date(order.otp_expires_at).toLocaleTimeString();
+        otpInfo.style.cssText = 'font-weight:bold;color:#86efac;background:#10251b;padding:9px;border-radius:6px;letter-spacing:1px;';
+      } else {
+        otpInfo.textContent = 'OTP: Hakuna OTP hai iliyoombwa kwa sasa.';
+        otpInfo.style.cssText = 'color:#94a3b8;font-size:13px;';
+      }
       const contact = document.createElement('a');
       const phone = String(order.customer_phone || '').replace(/[^0-9]/g, '');
       contact.href = 'https://wa.me/' + (phone.startsWith('0') ? '255' + phone.slice(1) : phone);
@@ -1215,7 +1224,7 @@ async function loadFilmOrdersAdminList() {
           statusButton.disabled = false;
         }
       });
-      card.append(heading, details, state, contact, statusButton);
+      card.append(heading, details, state, otpInfo, contact, statusButton);
       list.appendChild(card);
     }
   } catch (error) {
