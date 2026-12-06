@@ -71,35 +71,38 @@ iframe{width:100%;height:100%;border:0;position:absolute;inset:0}
    frame.allowFullscreen=true;frame.title=title.textContent;
    frame.style.cssText='display:none;width:100%;height:100%;position:absolute;inset:0;border:0';
    playerHost.appendChild(frame);
+   let cfPlayer=null,playData=null,playerReady=false;
    const playDataPromise=fetch('/api/films/watch?code='+encodeURIComponent(code)+'&episode_id='+encodeURIComponent(episode.id),{credentials:'same-origin',cache:'no-store'})
     .then(async playResponse=>{
-     const playData=await playResponse.json().catch(()=>({}));
+     playData=await playResponse.json().catch(()=>({}));
      if(!playResponse.ok||playData.success!==true)throw new Error(playData.error||'Imeshindikana kuanzisha episode.');
-     return new Promise((resolve,reject)=>{
+     await new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>reject(new Error('Video imechelewa kujiandaa. Bonyeza jaribu tena.')),30000);
-      frame.addEventListener('load',()=>{clearTimeout(timer);resolve(playData);},{once:true});
+      frame.addEventListener('load',()=>{clearTimeout(timer);resolve();},{once:true});
       frame.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('Imeshindikana kupakia player.'));},{once:true});
       frame.src=playData.iframe_url;
      });
+     // Initialise Cloudflare's player before the viewer taps the episode button.
+     cfPlayer=window.Stream(frame);
+     cfPlayer.muted=false;cfPlayer.volume=1;
+     playerReady=true;
+     return playData;
     });
    playDataPromise.then(()=>{button.disabled=false;button.textContent='▶ TAZAMA EPISODE';})
     .catch(error=>{button.disabled=false;button.textContent='JARIBU TENA';button.title=error.message;});
    button.addEventListener('click',()=>{
-    if(button.textContent==='JARIBU TENA'){
-     button.disabled=true;button.textContent='INAANDAA VIDEO...';location.reload();return;
+    if(button.disabled||!playerReady||!cfPlayer)return;
+    document.getElementById('playingTitle').textContent=playData.title||title.textContent;
+    for(const f of playerHost.querySelectorAll('iframe'))f.style.display='none';
+    frame.style.display='block';
+    playerWrap.classList.add('open');
+    playerWrap.scrollIntoView({behavior:'smooth',block:'start'});
+    // Call play synchronously inside the real tap, preserving the browser's user-activation permission.
+    cfPlayer.muted=false;cfPlayer.volume=1;
+    const playAttempt=cfPlayer.play();
+    if(playAttempt&&typeof playAttempt.catch==='function'){
+     playAttempt.catch(error=>{message.className='error';message.textContent='Browser imezuia kuanza video moja kwa moja. Tafadhali jaribu tena.';});
     }
-    if(button.disabled)return;
-    playDataPromise.then(playData=>{
-     document.getElementById('playingTitle').textContent=playData.title||title.textContent;
-     for(const f of playerHost.querySelectorAll('iframe'))f.style.display='none';
-     frame.style.display='block';
-     playerWrap.classList.add('open');
-     playerWrap.scrollIntoView({behavior:'smooth',block:'start'});
-     // Use the user's click gesture to request playback with sound, without autoplay/mute URL flags.
-     const cfPlayer=window.Stream(frame);
-     cfPlayer.muted=false;cfPlayer.volume=1;
-     return cfPlayer.play();
-    }).catch(error=>{message.className='error';message.textContent=error.message;});
    });
    info.append(title,button);card.append(image,info);list.appendChild(card);
   }
