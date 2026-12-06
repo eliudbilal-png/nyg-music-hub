@@ -35,11 +35,11 @@ iframe{width:100%;height:100%;border:0;position:absolute;inset:0}
 <div id="episodes" class="episodes"></div>
 <div id="playerWrap" class="player-wrap">
   <h2 id="playingTitle"></h2>
-  <div class="player" id="playerHost"></div>
+  <div class="player"><video id="episodeVideo" controls playsinline preload="auto" style="width:100%;height:100%;display:block;background:#000"></video></div>
 </div>
 </section></main>
 <footer>NYG GROUP SONGEA • Songea, Tanzania</footer>
-<script src="https://embed.cloudflarestream.com/embed/sdk.latest.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
 <script>
 (async()=>{
  const heading=document.getElementById('heading');
@@ -47,8 +47,8 @@ iframe{width:100%;height:100%;border:0;position:absolute;inset:0}
  const expiry=document.getElementById('expiry');
  const list=document.getElementById('episodes');
  const playerWrap=document.getElementById('playerWrap');
- const playerHost=document.getElementById('playerHost');
- const episodePlayers=new Map();
+ const video=document.getElementById('episodeVideo');
+ const hlsPlayers=new Map();
  const code=new URLSearchParams(location.search).get('code')||'';
  if(!code){heading.textContent='Link haijakamilika';message.className='error';message.textContent='Hakuna namba ya oda kwenye link hii.';return;}
  try{
@@ -66,42 +66,42 @@ iframe{width:100%;height:100%;border:0;position:absolute;inset:0}
    const info=document.createElement('div');
    const title=document.createElement('h2');title.textContent='EPISODE '+String(episode.episode_number).padStart(2,'0')+' — '+episode.title;
    const button=document.createElement('button');button.type='button';button.textContent='INAANDAA VIDEO...';button.disabled=true;
-   const frame=document.createElement('iframe');
-   frame.allow='accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture';
-   frame.allowFullscreen=true;frame.title=title.textContent;
-   frame.style.cssText='display:none;width:100%;height:100%;position:absolute;inset:0;border:0';
-   playerHost.appendChild(frame);
-   let cfPlayer=null,playData=null,playerReady=false;
+   let hls=null,ready=false,manifestUrl='',playData=null;
    const playDataPromise=fetch('/api/films/watch?code='+encodeURIComponent(code)+'&episode_id='+encodeURIComponent(episode.id),{credentials:'same-origin',cache:'no-store'})
     .then(async playResponse=>{
      playData=await playResponse.json().catch(()=>({}));
      if(!playResponse.ok||playData.success!==true)throw new Error(playData.error||'Imeshindikana kuanzisha episode.');
-     await new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>reject(new Error('Video imechelewa kujiandaa. Bonyeza jaribu tena.')),30000);
-      frame.addEventListener('load',()=>{clearTimeout(timer);resolve();},{once:true});
-      frame.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('Imeshindikana kupakia player.'));},{once:true});
-      frame.src=playData.iframe_url;
-     });
-     // Initialise Cloudflare's player before the viewer taps the episode button.
-     cfPlayer=window.Stream(frame);
-     cfPlayer.muted=false;cfPlayer.volume=1;
-     playerReady=true;
+     manifestUrl=playData.iframe_url.replace(/\/iframe(?:\?.*)?$/,'/manifest/video.m3u8');
+     if(window.Hls&&Hls.isSupported()){
+      await new Promise((resolve,reject)=>{
+       hls=new Hls({enableWorker:true});
+       hls.loadSource(manifestUrl);hls.attachMedia(video);
+       hls.on(Hls.Events.MANIFEST_PARSED,()=>resolve());
+       hls.on(Hls.Events.ERROR,(event,data)=>{if(data&&data.fatal)reject(new Error('Imeshindikana kuandaa video. Tafadhali jaribu tena.'));});
+      });
+     }else if(video.canPlayType('application/vnd.apple.mpegurl')){
+      video.src=manifestUrl;
+      await new Promise((resolve,reject)=>{
+       if(video.readyState>=2)return resolve();
+       video.addEventListener('loadedmetadata',resolve,{once:true});
+       video.addEventListener('error',()=>reject(new Error('Imeshindikana kupakia video.')),{once:true});
+      });
+     }else throw new Error('Kifaa hiki hakiungi mkono video player.');
+     video.muted=false;video.volume=1;ready=true;
      return playData;
     });
    playDataPromise.then(()=>{button.disabled=false;button.textContent='▶ TAZAMA EPISODE';})
     .catch(error=>{button.disabled=false;button.textContent='JARIBU TENA';button.title=error.message;});
    button.addEventListener('click',()=>{
-    if(button.disabled||!playerReady||!cfPlayer)return;
+    if(button.disabled||!ready)return;
     document.getElementById('playingTitle').textContent=playData.title||title.textContent;
-    for(const f of playerHost.querySelectorAll('iframe'))f.style.display='none';
-    frame.style.display='block';
     playerWrap.classList.add('open');
     playerWrap.scrollIntoView({behavior:'smooth',block:'start'});
-    // Call play synchronously inside the real tap, preserving the browser's user-activation permission.
-    cfPlayer.muted=false;cfPlayer.volume=1;
-    const playAttempt=cfPlayer.play();
-    if(playAttempt&&typeof playAttempt.catch==='function'){
-     playAttempt.catch(error=>{message.className='error';message.textContent='Browser imezuia kuanza video moja kwa moja. Tafadhali jaribu tena.';});
+    video.muted=false;video.volume=1;
+    // Native video element is on this page, so play() is called directly in the tap handler.
+    const attempt=video.play();
+    if(attempt&&typeof attempt.catch==='function'){
+     attempt.catch(error=>{message.className='error';message.textContent='Video haijaanza. Jaribu kugusa TAZAMA EPISODE tena.';});
     }
    });
    info.append(title,button);card.append(image,info);list.appendChild(card);
