@@ -70,15 +70,16 @@ iframe{width:100%;height:100%;border:0;position:absolute;inset:0}
    frame.allow='accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture';
    frame.allowFullscreen=true;frame.title=title.textContent;
    frame.style.cssText='display:none;width:100%;height:100%;position:absolute;inset:0;border:0';
+   playerHost.appendChild(frame);
    const playDataPromise=fetch('/api/films/watch?code='+encodeURIComponent(code)+'&episode_id='+encodeURIComponent(episode.id),{credentials:'same-origin',cache:'no-store'})
     .then(async playResponse=>{
      const playData=await playResponse.json().catch(()=>({}));
      if(!playResponse.ok||playData.success!==true)throw new Error(playData.error||'Imeshindikana kuanzisha episode.');
-     frame.src=playData.iframe_url;
      return new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>reject(new Error('Video imechelewa kujiandaa. Bonyeza jaribu tena.')),30000);
       frame.addEventListener('load',()=>{clearTimeout(timer);resolve(playData);},{once:true});
       frame.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('Imeshindikana kupakia player.'));},{once:true});
+      frame.src=playData.iframe_url;
      });
     });
    playDataPromise.then(()=>{button.disabled=false;button.textContent='▶ TAZAMA EPISODE';})
@@ -91,7 +92,6 @@ iframe{width:100%;height:100%;border:0;position:absolute;inset:0}
     playDataPromise.then(playData=>{
      document.getElementById('playingTitle').textContent=playData.title||title.textContent;
      for(const f of playerHost.querySelectorAll('iframe'))f.style.display='none';
-     if(!frame.isConnected)playerHost.appendChild(frame);
      frame.style.display='block';
      playerWrap.classList.add('open');
      playerWrap.scrollIntoView({behavior:'smooth',block:'start'});
