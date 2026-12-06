@@ -4,47 +4,81 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>NYG FILM — Tazama Filamu</title>
+<title>NYG FILM — Tazama Season</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#07111f;color:#f8fafc;font-family:Arial,sans-serif;min-height:100vh;display:flex;flex-direction:column}
 header,footer{padding:18px;text-align:center;background:#030b14}header strong{font-size:22px;letter-spacing:2px}header span{color:#e34b5c}
-main{width:min(100% - 28px,900px);margin:34px auto;flex:1}
-.panel{background:#102641;border:1px solid #315575;border-radius:14px;padding:22px;text-align:center}
-h1{font-size:23px;margin:0 0 16px}p{color:#c4d2e1;line-height:1.6}
-.player{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden;margin-top:18px}
+main{width:min(100% - 28px,900px);margin:28px auto;flex:1}
+.panel{background:#102641;border:1px solid #315575;border-radius:14px;padding:20px}
+h1{font-size:24px;margin:0 0 10px;text-align:center}p{color:#c4d2e1;line-height:1.6;text-align:center}
+#expiry{font-size:13px;margin-bottom:18px}
+.episodes{display:grid;gap:12px;margin-top:18px}
+.episode{display:grid;grid-template-columns:145px 1fr;gap:13px;align-items:center;background:#0b1d33;border:1px solid #315575;border-radius:10px;padding:10px}
+.episode img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:7px;background:#030b14}
+.episode h2{font-size:16px;margin:0 0 8px}
+button{border:0;border-radius:7px;padding:10px 14px;background:#138044;color:white;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.6}
+.player-wrap{display:none;margin-top:20px}
+.player-wrap.open{display:block}
+.player{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
 iframe{width:100%;height:100%;border:0;position:absolute;inset:0}
-.error{color:#fecaca}.hidden{display:none}
-a{color:#b9d7f4}
+.error{color:#fecaca}.muted{color:#a9bfd4;font-size:13px}
+@media(max-width:520px){.episode{grid-template-columns:112px 1fr;padding:8px}.episode h2{font-size:14px}}
 </style>
 </head>
 <body>
 <header><strong>NYG <span>FILM</span></strong></header>
 <main><section class="panel">
-<h1 id="heading">Tunafungua filamu yako...</h1>
+<h1 id="heading">Tunafungua Season yako...</h1>
 <p id="message">Tafadhali subiri kidogo.</p>
-<div id="player" class="player hidden"></div>
+<p id="expiry"></p>
+<div id="episodes" class="episodes"></div>
+<div id="playerWrap" class="player-wrap">
+  <h2 id="playingTitle"></h2>
+  <div class="player"><iframe id="player" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowfullscreen title="NYG FILM episode"></iframe></div>
+</div>
 </section></main>
 <footer>NYG GROUP SONGEA • Songea, Tanzania</footer>
 <script>
 (async()=>{
  const heading=document.getElementById('heading');
  const message=document.getElementById('message');
+ const expiry=document.getElementById('expiry');
+ const list=document.getElementById('episodes');
+ const playerWrap=document.getElementById('playerWrap');
  const player=document.getElementById('player');
  const code=new URLSearchParams(location.search).get('code')||'';
  if(!code){heading.textContent='Link haijakamilika';message.className='error';message.textContent='Hakuna namba ya oda kwenye link hii.';return;}
  try{
   const response=await fetch('/api/films/watch?code='+encodeURIComponent(code),{credentials:'same-origin',cache:'no-store'});
   const data=await response.json().catch(()=>({}));
-  if(!response.ok||data.success!==true)throw new Error(data.error||'Imeshindikana kufungua filamu.');
-  heading.textContent=data.title||'Filamu yako';
-  message.textContent='Una ruhusa ya kutazama filamu hii ndani ya siku 10 tangu malipo kuthibitishwa.';
-  const frame=document.createElement('iframe');
-  frame.src=data.iframe_url;
-  frame.title='NYG FILM — '+(data.title||'Filamu');
-  frame.allow='accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;';
-  frame.allowFullscreen=true;
-  frame.referrerPolicy='strict-origin-when-cross-origin';
-  player.appendChild(frame);player.classList.remove('hidden');
+  if(!response.ok||data.success!==true)throw new Error(data.error||'Imeshindikana kufungua Season.');
+  heading.textContent=data.title||'Season yako';
+  message.textContent='Chagua episode unayotaka kutazama. Link hii inaruhusu kutazama ndani ya siku 10 tangu malipo kuthibitishwa.';
+  expiry.textContent='Ruhusa inaisha: '+new Date(data.access_expires_at).toLocaleString();
+  const episodes=Array.isArray(data.episodes)?data.episodes:[];
+  if(!episodes.length){message.textContent='Bado hakuna episodes zilizowekwa. Wasiliana na NYG FILM.';return;}
+  for(const episode of episodes){
+   const card=document.createElement('article');card.className='episode';
+   const image=document.createElement('img');image.src=episode.thumbnail_url;image.alt='Thumbnail '+episode.title;image.loading='lazy';
+   const info=document.createElement('div');
+   const title=document.createElement('h2');title.textContent='EPISODE '+String(episode.episode_number).padStart(2,'0')+' — '+episode.title;
+   const button=document.createElement('button');button.type='button';button.textContent='▶ TAZAMA EPISODE';
+   button.addEventListener('click',async()=>{
+    button.disabled=true;button.textContent='INAANZA...';
+    try{
+     const playResponse=await fetch('/api/films/watch?code='+encodeURIComponent(code)+'&episode_id='+encodeURIComponent(episode.id),{credentials:'same-origin',cache:'no-store'});
+     const playData=await playResponse.json().catch(()=>({}));
+     if(!playResponse.ok||playData.success!==true)throw new Error(playData.error||'Imeshindikana kuanzisha episode.');
+     document.getElementById('playingTitle').textContent=playData.title||title.textContent;
+     player.src=playData.iframe_url;
+     playerWrap.classList.add('open');
+     playerWrap.scrollIntoView({behavior:'smooth',block:'start'});
+    }catch(error){message.className='error';message.textContent=error.message;}
+    finally{button.disabled=false;button.textContent='▶ TAZAMA EPISODE';}
+   });
+   info.append(title,button);card.append(image,info);list.appendChild(card);
+  }
  }catch(error){heading.textContent='Filamu haipatikani';message.className='error';message.textContent=error.message;}
 })();
 </script>
