@@ -3056,11 +3056,21 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
             !/^\+?[0-9\s()-]{9,20}$/.test(customerPhone)) {
           return reply({ error: 'Jaza jina na namba sahihi ya simu.' }, 400);
         }
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_seasons (
+          film_id INTEGER PRIMARY KEY,
+          release_status TEXT NOT NULL DEFAULT 'in_production',
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )`).run();
         const film = await env.DB.prepare(`
-          SELECT id, title, price_tsh FROM nyg_films
-          WHERE id = ? AND status = 'published'
+          SELECT f.id, f.title, f.price_tsh, COALESCE(s.release_status, 'in_production') AS release_status
+          FROM nyg_films f
+          LEFT JOIN nyg_film_seasons s ON s.film_id = f.id
+          WHERE f.id = ? AND f.status = 'published'
         `).bind(filmId).first();
         if (!film) return reply({ error: 'Filamu haipatikani kwa sasa.' }, 404);
+        if (film.release_status !== 'released') {
+          return reply({ error: 'Season bado inaandaliwa. Oda zitafunguliwa baada ya episodes zote kukamilika.' }, 403);
+        }
         const orderCode = 'NYG-' + Date.now().toString(36).toUpperCase() +
           '-' + crypto.randomUUID().slice(0, 6).toUpperCase();
         const saved = await env.DB.prepare(`
@@ -3085,7 +3095,7 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
       }
     }
 
-    // NYG FILM - CUSTOMER PLAYBACK: persistent order link, refreshed short-lived Stream token
+    // NYG FILM - CUSTOMER PLAYBACK: season episode list and private per-episode playback
     if (path === '/api/films/watch' && method === 'GET') {
       if (!env.DB) return reply({ error: 'Database haijaunganishwa.' }, 503);
       const orderCode = String(url.searchParams.get('code') || '').trim().toUpperCase();
@@ -3093,8 +3103,19 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
         return reply({ error: 'Link ya kutazama si sahihi.' }, 400);
       }
       try {
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_episodes (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          film_id INTEGER NOT NULL,
+          episode_number INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          video_id TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'published',
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(film_id, episode_number)
+        )`).run();
         const order = await env.DB.prepare(`
-          SELECT o.order_code, o.payment_status, o.paid_at,
+          SELECT o.order_code, o.film_id, o.payment_status, o.paid_at,
                  f.full_video_url, f.title
           FROM nyg_film_orders o
           JOIN nyg_films f ON f.id = o.film_id
@@ -3109,9 +3130,41 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
         if (!Number.isFinite(paidAt) || Date.now() > accessEndsAt) {
           return reply({ error: 'Muda wa siku 10 wa kutazama filamu hii umeisha.' }, 410);
         }
-        const videoId = String(order.full_video_url || '').trim();
+        await env.DB.prepare(`INSERT OR IGNORE INTO nyg_film_episodes
+          (film_id, episode_number, title, video_id, status)
+          SELECT id, 1, 'EPISODE 01', full_video_url, 'published'
+          FROM nyg_films WHERE id = ? AND length(full_video_url) = 32`).bind(order.film_id).run();
+
+        const episodeId = url.searchParams.get('episode_id');
+        if (!episodeId) {
+          const result = await env.DB.prepare(`
+            SELECT id, episode_number, title,
+                   'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/' ||
+                   video_id || '/thumbnails/thumbnail.jpg' AS thumbnail_url
+            FROM nyg_film_episodes
+            WHERE film_id = ? AND status = 'published'
+            ORDER BY episode_number ASC
+          `).bind(order.film_id).all();
+          return reply({
+            success: true,
+            title: order.title,
+            episodes: result.results || [],
+            access_expires_at: new Date(accessEndsAt).toISOString()
+          });
+        }
+
+        const selectedEpisodeId = Number(episodeId);
+        if (!Number.isSafeInteger(selectedEpisodeId) || selectedEpisodeId < 1) {
+          return reply({ error: 'Episode haijachaguliwa vizuri.' }, 400);
+        }
+        const episode = await env.DB.prepare(`
+          SELECT id, title, video_id FROM nyg_film_episodes
+          WHERE id = ? AND film_id = ? AND status = 'published'
+        `).bind(selectedEpisodeId, order.film_id).first();
+        if (!episode) return reply({ error: 'Episode hii haipatikani.' }, 404);
+        const videoId = String(episode.video_id || '').trim();
         if (!/^[a-f0-9]{32}$/i.test(videoId)) {
-          return reply({ error: 'Video ya filamu haijawekwa vizuri. Wasiliana na NYG FILM.' }, 503);
+          return reply({ error: 'Video ID ya episode hii si sahihi.' }, 503);
         }
         const cfAccountId = env.CF_ACCOUNT_ID || 'a474a3c4720e5c245ddd46716d42e679';
         const cfStreamToken = env.NYG_FILM_STREAM_TOKEN || env.CF_STREAM_API_TOKEN;
@@ -3143,7 +3196,7 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
         }
         return reply({
           success: true,
-          title: order.title,
+          title: episode.title,
           iframe_url: 'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/' +
             encodeURIComponent(playbackToken) + '/iframe',
           access_expires_at: new Date(accessEndsAt).toISOString()
