@@ -38,23 +38,68 @@ async function ehubOtpRequest(env, path, payload) {
   );
   const signatureBytes = await crypto.subtle.sign('HMAC', key, enc.encode(signingText));
   const signature = Array.from(new Uint8Array(signatureBytes), b => b.toString(16).padStart(2, '0')).join('');
-  const response = await fetch('https://sms.ehub.co.tz' + path, {
-    method: 'POST',
-    headers: {
-      'Authorization': 'Bearer ' + env.EHUB_API_KEY,
-      'X-Timestamp': timestamp,
-      'X-Signature': signature,
-      'Content-Type': 'application/json'
-    },
-    body
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || result.success !== true) {
-    console.error('eHUB OTP request failed:', response.status, result?.message || 'unknown error');
-    const error = new Error(result?.message || 'Huduma ya OTP haikupatikana. Jaribu tena.');
-    error.status = response.status;
+  let response;
+  try {
+    response = await fetch('https://sms.ehub.co.tz' + path, {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + env.EHUB_API_KEY,
+        'X-Timestamp': timestamp,
+        'X-Signature': signature,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body
+    });
+  } catch (fetchError) {
+    console.error('eHUB OTP network failure:', {
+      path,
+      errorName: fetchError?.name || 'FetchError'
+    });
+    const error = new Error('Cloudflare imeshindwa kuwasiliana na eHUB. Jaribu tena baadaye.');
+    error.status = 502;
     throw error;
   }
+
+  const responseText = await response.text();
+  let result = {};
+  let responseIsJson = false;
+  try {
+    result = responseText ? JSON.parse(responseText) : {};
+    responseIsJson = true;
+  } catch {
+    // eHUB/CDN may return an HTML or plain-text error page instead of JSON.
+  }
+
+  if (!response.ok || result?.success !== true) {
+    const providerMessage = typeof result?.message === 'string'
+      ? result.message
+      : typeof result?.error === 'string'
+        ? result.error
+        : '';
+    const contentType = response.headers.get('content-type') || 'unknown';
+    const requestId = response.headers.get('x-request-id') ||
+      response.headers.get('cf-ray') || '';
+
+    console.error('eHUB OTP response failure:', {
+      path,
+      status: response.status,
+      statusText: response.statusText,
+      contentType,
+      responseIsJson,
+      providerMessage: providerMessage.slice(0, 300) || null,
+      requestId: requestId || null
+    });
+
+    const message = providerMessage ||
+      (responseIsJson
+        ? 'eHUB haikukubali ombi la OTP.'
+        : 'eHUB imerudisha jibu lisilo JSON.');
+    const error = new Error(message);
+    error.status = response.status >= 400 ? response.status : 502;
+    throw error;
+  }
+
   return result.data || {};
 }
 
