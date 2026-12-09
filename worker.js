@@ -88,8 +88,10 @@ async function ehubSmsSend(env, phone, message) {
     throw new Error('eHUB API credentials hazijawekwa kwenye Cloudflare.');
   }
   const path = '/api/v1/sms/send';
+  // eHUB recipient format: E.164 with leading plus (e.g. +255755123456).
+  const recipient = '+' + String(phone).replace(/[^0-9]/g, '').replace(/^\+/, '');
   const payload = {
-    to: phone,
+    to: recipient,
     message,
     sender_id: '74d1856d-5dd7-4131-8be1-c5845ba4b147'
   };
