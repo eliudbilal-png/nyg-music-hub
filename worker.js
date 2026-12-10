@@ -3280,6 +3280,10 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
       if(!sameOrigin(request,url))return reply({error:'Ombi halijaruhusiwa.'},403);
       if(!env.DB)return reply({error:'Database haijaunganishwa.'},503);
       try{
+       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_device_access(
+         order_code TEXT PRIMARY KEY, phone TEXT NOT NULL, device_hash TEXT NOT NULL,
+         verified_at TEXT NOT NULL DEFAULT (datetime('now'))
+       )`).run();
        await env.DB.prepare("ALTER TABLE nyg_film_orders ADD COLUMN access_expires_at TEXT").run().catch(()=>{});
        for(const [col,def] of [['public_key','TEXT'],['registered_at','TEXT'],['last_verified_at','TEXT'],['status',"TEXT NOT NULL DEFAULT 'active'"]]) await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN '+col+' '+def).run().catch(()=>{});
        await env.DB.prepare('CREATE TABLE IF NOT EXISTS nyg_film_device_challenges(challenge_id TEXT PRIMARY KEY,order_code TEXT NOT NULL,nonce TEXT NOT NULL,expires_at INTEGER NOT NULL,used_at INTEGER)').run();
