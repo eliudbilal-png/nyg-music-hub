@@ -3288,7 +3288,7 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
        for(const [col,def] of [['public_key','TEXT'],['registered_at','TEXT'],['last_verified_at','TEXT'],['status',"TEXT NOT NULL DEFAULT 'active'"]]) await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN '+col+' '+def).run().catch(()=>{});
        await env.DB.prepare('CREATE TABLE IF NOT EXISTS nyg_film_device_challenges(challenge_id TEXT PRIMARY KEY,order_code TEXT NOT NULL,nonce TEXT NOT NULL,expires_at INTEGER NOT NULL,used_at INTEGER)').run();
        const b=await request.json().catch(()=>null),code=String(b?.code||'').trim().toUpperCase();
-       if(!/^NYG-[A-Z0-9]+-[A-F0-9]{6}$/.test(code))return reply({error:'Namba ya oda si sahihi.'},400);
+       if(!/^NYG-[A-Z0-9]+-[A-Z0-9]{6}$/.test(code))return reply({error:'Namba ya oda si sahihi.'},400);
        const o=await env.DB.prepare('SELECT customer_phone,payment_status,paid_at,access_expires_at FROM nyg_film_orders WHERE order_code=?').bind(code).first();
        if(!o||o.payment_status!=='paid'||!o.paid_at)return reply({error:'Oda hii bado haijalipiwa.'},403);
        const paid=Date.parse(String(o.paid_at).replace(' ','T')+'Z'),end=o.access_expires_at?Date.parse(String(o.access_expires_at).replace(' ','T')+(String(o.access_expires_at).includes('Z')?'':'Z')):paid+10*86400000;
@@ -3344,7 +3344,7 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
         const data = await request.json().catch(() => null);
         const orderCode = String(data?.code || '').trim().toUpperCase();
         const deviceId = String(data?.device_id || '').trim();
-        if (!/^NYG-[A-Z0-9]+-[A-F0-9]{6}$/.test(orderCode) ||
+        if (!/^NYG-[A-Z0-9]+-[A-Z0-9]{6}$/.test(orderCode) ||
             !/^[a-f0-9-]{36}$/i.test(deviceId)) {
           return reply({ error: 'Link au utambulisho wa kifaa si sahihi.' }, 400);
         }
@@ -3576,7 +3576,7 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
     if (path === '/api/films/watch' && method === 'GET') {
       if (!env.DB) return reply({ error: 'Database haijaunganishwa.' }, 503);
       const orderCode = String(url.searchParams.get('code') || '').trim().toUpperCase();
-      if (!/^NYG-[A-Z0-9]+-[A-F0-9]{6}$/.test(orderCode)) {
+      if (!/^NYG-[A-Z0-9]+-[A-Z0-9]{6}$/.test(orderCode)) {
         return reply({ error: 'Link ya kutazama si sahihi.' }, 400);
       }
       try {
