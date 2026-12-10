@@ -3591,6 +3591,10 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           updated_at TEXT NOT NULL DEFAULT (datetime('now')),
           UNIQUE(film_id, episode_number)
         )`).run();
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_device_access (
+          order_code TEXT PRIMARY KEY, phone TEXT NOT NULL, device_hash TEXT NOT NULL,
+          verified_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )`).run();
         await env.DB.prepare('ALTER TABLE nyg_film_orders ADD COLUMN access_expires_at TEXT').run().catch(()=>{});
         for(const [col,def] of [['public_key','TEXT'],['registered_at','TEXT'],['last_verified_at','TEXT'],['status',"TEXT NOT NULL DEFAULT 'active'"]]) await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN '+col+' '+def).run().catch(()=>{});
         const order = await env.DB.prepare(`
@@ -3815,9 +3819,10 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
             UPDATE nyg_film_orders
             SET payment_status = ?,
                 premium_link = CASE WHEN ? = 'paid' THEN ? ELSE NULL END,
-                paid_at = CASE WHEN ? = 'paid' THEN datetime('now') ELSE NULL END
+                paid_at = CASE WHEN ? = 'paid' THEN datetime('now') ELSE NULL END,
+                access_expires_at = CASE WHEN ? = 'paid' THEN datetime('now', '+10 days') ELSE NULL END
             WHERE id = ?
-          `).bind(status, status, watchUrl, status, id).run();
+          `).bind(status, status, watchUrl, status, status, id).run();
           if (!changed.meta.changes) return reply({ error: 'Oda haijapatikana.' }, 404);
           const phone = String(order.customer_phone || '').replace(/[^0-9]/g, '');
           const waPhone = phone.startsWith('0') ? '255' + phone.slice(1) : phone;
