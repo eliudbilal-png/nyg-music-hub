@@ -3794,6 +3794,9 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
         }
         await env.DB.prepare("CREATE TABLE IF NOT EXISTS nyg_film_device_reset_log(id INTEGER PRIMARY KEY AUTOINCREMENT,order_code TEXT NOT NULL,action TEXT NOT NULL,admin_note TEXT,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
         if (path === '/api/films/admin/orders' && method === 'GET') {
+          const q=String(url.searchParams.get('q')||'').trim().slice(0,120);
+          const view=String(url.searchParams.get('view')||'recent');
+          const searchLike='%'+q.replace(/[\\%_]/g,'\\        if (path === '/api/films/admin/orders' && method === 'GET') {
           const result = await env.DB.prepare(`
             SELECT o.id, o.order_code, o.film_id, o.film_title, o.customer_name,
                    o.customer_phone, o.amount_tsh, o.payment_status, o.premium_link,
@@ -3807,6 +3810,27 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           const byCode=new Map((devices.results||[]).map(x=>[x.order_code,x]));
           for(const o of orders){const d=byCode.get(o.order_code);o.device_status=d?.status==='active'&&d?.registered_at?'locked':'not_registered';o.device_registered_at=d?.registered_at||null;o.device_last_verified_at=d?.last_verified_at||null;o.access_expires_at=o.access_expires_at||(o.paid_at?new Date(Date.parse(String(o.paid_at).replace(' ','T')+'Z')+10*86400000).toISOString():null);}
           return reply({ success: true, orders });
+        }')+'%';
+          let where='1=1';
+          if(view==='expired') where="o.payment_status='paid' AND COALESCE(o.access_expires_at, datetime(o.paid_at, '+10 days')) <= datetime('now')";
+          else if(view==='pending') where="o.payment_status='pending'";
+          else if(view==='archive') where="(o.created_at <= datetime('now','-30 days') OR (o.payment_status='paid' AND COALESCE(o.access_expires_at, datetime(o.paid_at, '+10 days')) <= datetime('now')))";
+          else if(view==='recent') where="o.created_at > datetime('now','-30 days')";
+          const result = await env.DB.prepare(`
+            SELECT o.id, o.order_code, o.film_id, o.film_title, o.customer_name,
+                   o.customer_phone, o.amount_tsh, o.payment_status, o.premium_link,
+                   o.created_at, o.paid_at, o.access_expires_at, o.source, o.payment_reference, f.full_video_url
+            FROM nyg_film_orders o
+            LEFT JOIN nyg_films f ON f.id = o.film_id
+            WHERE ${where}
+              AND (?='' OR o.order_code LIKE ? ESCAPE '\\\\' OR o.customer_name LIKE ? ESCAPE '\\\\' OR o.customer_phone LIKE ? ESCAPE '\\\\')
+            ORDER BY o.id DESC LIMIT 500
+          `).bind(q,searchLike,searchLike,searchLike).all();
+          const orders=result.results||[];
+          const devices=await env.DB.prepare('SELECT order_code,registered_at,last_verified_at,status FROM nyg_film_device_access').all().catch(()=>({results:[]}));
+          const byCode=new Map((devices.results||[]).map(x=>[x.order_code,x]));
+          for(const o of orders){const d=byCode.get(o.order_code);o.device_status=d?.status==='active'&&d?.registered_at?'locked':'not_registered';o.device_registered_at=d?.registered_at||null;o.device_last_verified_at=d?.last_verified_at||null;o.access_expires_at=o.access_expires_at||(o.paid_at?new Date(Date.parse(String(o.paid_at).replace(' ','T')+'Z')+10*86400000).toISOString():null);o.access_state=o.payment_status!=='paid'?'pending':(o.access_expires_at&&Date.parse(o.access_expires_at)<=Date.now()?'expired':'active');}
+          return reply({ success: true, orders, view, query:q, limit:500 });
         }
         if(path==='/api/films/admin/manual-order'&&method==='POST'){
           if(!sameOrigin(request,url))return reply({error:'Ombi halijaruhusiwa.'},403);
