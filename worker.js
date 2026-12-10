@@ -27,6 +27,20 @@ function normalizeTzPhone(value) {
 }
 
 
+async function verifyFilmDeviceSignature(env,orderCode,request){
+ const id=String(request.headers.get('X-NYG-Challenge')||''),sig=String(request.headers.get('X-NYG-Signature')||'');
+ if(!/^[a-f0-9-]{36}$/i.test(id)||!/^[A-Za-z0-9_-]{80,100}$/.test(sig))return{ok:false,status:401,error:'Thibitisha kifaa hiki kwanza.'};
+ const c=await env.DB.prepare('SELECT nonce,expires_at,used_at FROM nyg_film_device_challenges WHERE challenge_id=? AND order_code=?').bind(id,orderCode).first();
+ if(!c||c.used_at||Number(c.expires_at)<=Date.now())return{ok:false,status:401,error:'Uthibitisho wa kifaa umeisha. Jaribu tena.'};
+ const d=await env.DB.prepare("SELECT public_key FROM nyg_film_device_access WHERE order_code=? AND status='active'").bind(orderCode).first();
+ if(!d?.public_key)return{ok:false,status:401,error:'Kifaa hakijasajiliwa.'};
+ try{const key=await crypto.subtle.importKey('jwk',JSON.parse(d.public_key),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+ const ok=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,base64UrlToBytes(sig),enc.encode(orderCode+':'+c.nonce));
+ if(!ok)return{ok:false,status:403,error:'Kifaa hiki hakina ruhusa ya oda hii.'};
+ const used=await env.DB.prepare('UPDATE nyg_film_device_challenges SET used_at=? WHERE challenge_id=? AND used_at IS NULL AND expires_at>?').bind(Date.now(),id,Date.now()).run();
+ if(Number(used.meta?.changes||0)!==1)return{ok:false,status:409,error:'Uthibitisho tayari umetumika.'};
+ await env.DB.prepare("UPDATE nyg_film_device_access SET last_verified_at=datetime('now') WHERE order_code=?").bind(orderCode).run();return{ok:true};
+ }catch(e){console.error('Film device verify',e?.name);return{ok:false,status:403,error:'Imeshindikana kuthibitisha kifaa.'};}}
 async function deriveFilmOtpEncryptionKey(env) {
   if (!env.ADMIN_SESSION_SECRET) throw new Error('ADMIN_SESSION_SECRET haijawekwa.');
   const material = await crypto.subtle.digest(
@@ -2448,8 +2462,8 @@ if (path.startsWith('/api/testimonies/audio/') &&
       // NYG FILM public catalog is intentionally public; only admin APIs require a session.
       const isPublicFilmCatalog = path === '/api/films/public' && method === 'GET';
       const isCustomerFilmPlayback = path === '/api/films/watch' && method === 'GET';
-      const isPublicFilmOtp = ['/api/films/otp/send', '/api/films/otp/verify'].includes(path) && method === 'POST';
-      if (!isPublicFilmCatalog && !isCustomerFilmPlayback && !isPublicFilmOtp && !await sessionValid(request, env)) {
+      const isPublicFilmDevice = ['/api/films/device/register','/api/films/device/challenge'].includes(path) && method === 'POST';
+      if (!isPublicFilmCatalog && !isCustomerFilmPlayback && !isPublicFilmDevice && !await sessionValid(request, env)) {
         return reply({ error: 'Tafadhali ingia kama admin.' }, 401);
       }
 
@@ -3262,6 +3276,37 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
       }
     }
 
+    if (['/api/films/device/register','/api/films/device/challenge'].includes(path) && method==='POST') {
+      if(!sameOrigin(request,url))return reply({error:'Ombi halijaruhusiwa.'},403);
+      if(!env.DB)return reply({error:'Database haijaunganishwa.'},503);
+      try{
+       await env.DB.prepare("ALTER TABLE nyg_film_orders ADD COLUMN access_expires_at TEXT").run().catch(()=>{});
+       for(const [col,def] of [['public_key','TEXT'],['registered_at','TEXT'],['last_verified_at','TEXT'],['status',"TEXT NOT NULL DEFAULT 'active'"]]) await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN '+col+' '+def).run().catch(()=>{});
+       await env.DB.prepare('CREATE TABLE IF NOT EXISTS nyg_film_device_challenges(challenge_id TEXT PRIMARY KEY,order_code TEXT NOT NULL,nonce TEXT NOT NULL,expires_at INTEGER NOT NULL,used_at INTEGER)').run();
+       const b=await request.json().catch(()=>null),code=String(b?.code||'').trim().toUpperCase();
+       if(!/^NYG-[A-Z0-9]+-[A-F0-9]{6}$/.test(code))return reply({error:'Namba ya oda si sahihi.'},400);
+       const o=await env.DB.prepare('SELECT customer_phone,payment_status,paid_at,access_expires_at FROM nyg_film_orders WHERE order_code=?').bind(code).first();
+       if(!o||o.payment_status!=='paid'||!o.paid_at)return reply({error:'Oda hii bado haijalipiwa.'},403);
+       const paid=Date.parse(String(o.paid_at).replace(' ','T')+'Z'),end=o.access_expires_at?Date.parse(String(o.access_expires_at).replace(' ','T')+(String(o.access_expires_at).includes('Z')?'':'Z')):paid+10*86400000;
+       if(!Number.isFinite(end)||Date.now()>end)return reply({error:'Muda wa kutazama umeisha. Wasiliana na NYG FILM kuongeza muda.'},410);
+       if(path.endsWith('/register')){
+        const j=b?.public_key;if(!j||j.kty!=='EC'||j.crv!=='P-256'||!j.x||!j.y||j.d)return reply({error:'Ufunguo wa kifaa si sahihi.'},400);
+        const pub=JSON.stringify({kty:'EC',crv:'P-256',x:j.x,y:j.y,ext:true,key_ops:['verify']}),hash=await sha256Hex(pub);
+        await env.DB.prepare(`INSERT INTO nyg_film_device_access(order_code,phone,device_hash,public_key,registered_at,last_verified_at,status) VALUES(?,?,?,?,datetime('now'),datetime('now'),'active')
+        ON CONFLICT(order_code) DO UPDATE SET phone=excluded.phone,device_hash=excluded.device_hash,public_key=excluded.public_key,registered_at=datetime('now'),last_verified_at=datetime('now'),status='active'
+        WHERE nyg_film_device_access.public_key IS NULL OR nyg_film_device_access.status!='active'`).bind(code,normalizeTzPhone(o.customer_phone)||'unknown',hash,pub).run();
+        const lock=await env.DB.prepare('SELECT device_hash,status FROM nyg_film_device_access WHERE order_code=?').bind(code).first();
+        if(!lock||lock.status!=='active'||lock.device_hash!==hash)return reply({error:'Oda hii tayari imefungwa kwenye simu nyingine. Wasiliana na NYG FILM kufanya Device Reset.'},409);
+        return reply({success:true,registered:true});
+       }
+       const lock=await env.DB.prepare("SELECT status FROM nyg_film_device_access WHERE order_code=?").bind(code).first();
+       if(!lock||lock.status!=='active')return reply({error:'Kifaa hakijasajiliwa.'},401);
+       const id=crypto.randomUUID(),nonce=bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+       await env.DB.prepare('INSERT INTO nyg_film_device_challenges VALUES(?,?,?,?,NULL)').bind(id,code,nonce,Date.now()+120000).run();
+       return reply({success:true,challenge_id:id,nonce});
+      }catch(e){console.error('NYG Film device route',e);return reply({error:'Imeshindikana kusajili/kuthibitisha kifaa.'},500);}
+    }
+    // Legacy OTP endpoints retained for rollback only; new viewing flow does not use them.
     // NYG FILM - CUSTOMER OTP AND ONE-DEVICE ACCESS (NYG-generated OTP via eHUB SMS)
     if ((path === '/api/films/otp/send' || path === '/api/films/otp/verify') && method === 'POST') {
       if (!sameOrigin(request, url)) return reply({ error: 'Ombi halijaruhusiwa.' }, 403);
@@ -3542,8 +3587,10 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           updated_at TEXT NOT NULL DEFAULT (datetime('now')),
           UNIQUE(film_id, episode_number)
         )`).run();
+        await env.DB.prepare('ALTER TABLE nyg_film_orders ADD COLUMN access_expires_at TEXT').run().catch(()=>{});
+        for(const [col,def] of [['public_key','TEXT'],['registered_at','TEXT'],['last_verified_at','TEXT'],['status',"TEXT NOT NULL DEFAULT 'active'"]]) await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN '+col+' '+def).run().catch(()=>{});
         const order = await env.DB.prepare(`
-          SELECT o.order_code, o.film_id, o.payment_status, o.paid_at,
+          SELECT o.order_code, o.film_id, o.payment_status, o.paid_at, o.access_expires_at,
                  f.full_video_url, f.title
           FROM nyg_film_orders o
           JOIN nyg_films f ON f.id = o.film_id
@@ -3554,9 +3601,9 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           return reply({ error: 'Oda hii bado haijalipiwa au haijathibitishwa.' }, 403);
         }
         const paidAt = Date.parse(String(order.paid_at).replace(' ', 'T') + 'Z');
-        const accessEndsAt = paidAt + 10 * 24 * 60 * 60 * 1000;
-        if (!Number.isFinite(paidAt) || Date.now() > accessEndsAt) {
-          return reply({ error: 'Muda wa siku 10 wa kutazama filamu hii umeisha.' }, 410);
+        const accessEndsAt = order.access_expires_at ? Date.parse(String(order.access_expires_at).replace(' ', 'T') + (String(order.access_expires_at).includes('Z') ? '' : 'Z')) : paidAt + 10 * 24 * 60 * 60 * 1000;
+        if (!Number.isFinite(paidAt) || !Number.isFinite(accessEndsAt) || Date.now() > accessEndsAt) {
+          return reply({ error: 'Muda wa kutazama filamu hii umeisha. Wasiliana na NYG FILM kuongeza muda.' }, 410);
         }
         await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_device_access (
           order_code TEXT PRIMARY KEY,
@@ -3564,20 +3611,10 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           device_hash TEXT NOT NULL,
           verified_at TEXT NOT NULL DEFAULT (datetime('now'))
         )`).run();
-        const deviceId = String(request.headers.get('X-NYG-Device') || '').trim();
-        if (!/^[a-f0-9-]{36}$/i.test(deviceId)) {
-          return reply({ error: 'Thibitisha namba yako ya simu kwanza.', auth_required: true }, 401);
-        }
-        const deviceHash = await sha256Hex(deviceId);
-        const deviceAccess = await env.DB.prepare(
-          'SELECT device_hash FROM nyg_film_device_access WHERE order_code = ?'
-        ).bind(orderCode).first();
-        if (!deviceAccess) {
-          return reply({ error: 'Thibitisha namba yako kwa OTP ili kufungua episodes.', auth_required: true }, 401);
-        }
-        if (deviceAccess.device_hash !== deviceHash) {
-          return reply({ error: 'Link hii imesajiliwa kwenye kifaa kingine. Wasiliana na NYG FILM kubadilisha kifaa.' }, 403);
-        }
+        const deviceAccess = await env.DB.prepare("SELECT public_key,status FROM nyg_film_device_access WHERE order_code=?").bind(orderCode).first();
+        if(!deviceAccess||deviceAccess.status!=='active'||!deviceAccess.public_key)return reply({error:'Sajili kifaa hiki ili kuanza kutazama.',device_registration_required:true},401);
+        const proof=await verifyFilmDeviceSignature(env,orderCode,request);
+        if(!proof.ok)return reply({error:proof.error,device_auth_required:true},proof.status);
         await env.DB.prepare(`INSERT OR IGNORE INTO nyg_film_episodes
           (film_id, episode_number, title, video_id, status)
           SELECT id, 1, 'EPISODE 01', full_video_url, 'published'
@@ -3657,7 +3694,10 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
 
     const filmOrderAdminPaths = [
       '/api/films/admin/orders',
-      '/api/films/admin/order-status'
+      '/api/films/admin/order-status',
+      '/api/films/admin/manual-order',
+      '/api/films/admin/extend-access',
+      '/api/films/admin/device-reset'
     ];
     if (filmOrderAdminPaths.includes(path)) {
       if (!(await sessionValid(request, env))) {
@@ -3680,64 +3720,60 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
             paid_at TEXT
           )
         `).run();
+        await env.DB.prepare('ALTER TABLE nyg_film_orders ADD COLUMN access_expires_at TEXT').run().catch(()=>{});
+        for(const [col,def] of [['source',"TEXT NOT NULL DEFAULT 'website'"],['payment_reference','TEXT'],['created_by','TEXT']]) await env.DB.prepare('ALTER TABLE nyg_film_orders ADD COLUMN '+col+' '+def).run().catch(()=>{});
+        await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN public_key TEXT').run().catch(()=>{});
+        await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN registered_at TEXT').run().catch(()=>{});
+        await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN last_verified_at TEXT').run().catch(()=>{});
+        await env.DB.prepare("ALTER TABLE nyg_film_device_access ADD COLUMN status TEXT NOT NULL DEFAULT 'active'").run().catch(()=>{});
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS nyg_film_device_reset_log(id INTEGER PRIMARY KEY AUTOINCREMENT,order_code TEXT NOT NULL,action TEXT NOT NULL,admin_note TEXT,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
         if (path === '/api/films/admin/orders' && method === 'GET') {
           const result = await env.DB.prepare(`
             SELECT o.id, o.order_code, o.film_id, o.film_title, o.customer_name,
                    o.customer_phone, o.amount_tsh, o.payment_status, o.premium_link,
-                   o.created_at, o.paid_at, f.full_video_url
+                   o.created_at, o.paid_at, o.access_expires_at, o.source, o.payment_reference, f.full_video_url
             FROM nyg_film_orders o
             LEFT JOIN nyg_films f ON f.id = o.film_id
             ORDER BY o.id DESC LIMIT 300
           `).all();
-          const orders = result.results || [];
-          try {
-            await env.DB.prepare(`
-              CREATE TABLE IF NOT EXISTS nyg_film_otp_challenges (
-                order_code TEXT PRIMARY KEY,
-                otp_id TEXT NOT NULL UNIQUE,
-                phone TEXT NOT NULL,
-                device_hash TEXT NOT NULL,
-                otp_hash TEXT,
-                otp_ciphertext TEXT,
-                otp_iv TEXT,
-                expires_at INTEGER NOT NULL,
-                attempts INTEGER NOT NULL DEFAULT 0,
-                locked INTEGER NOT NULL DEFAULT 0,
-                created_at INTEGER NOT NULL
-              )
-            `).run();
-            const now = Date.now();
-            await env.DB.prepare(
-              'DELETE FROM nyg_film_otp_challenges WHERE expires_at <= ?'
-            ).bind(now).run();
-            const activeOtps = await env.DB.prepare(`
-              SELECT order_code, otp_ciphertext, otp_iv, expires_at, attempts
-              FROM nyg_film_otp_challenges
-              WHERE expires_at > ? AND locked = 0 AND otp_ciphertext IS NOT NULL
-            `).bind(now).all();
-            const otpByOrder = new Map();
-            for (const challenge of activeOtps.results || []) {
-              try {
-                const otpCode = await decryptFilmOtp(
-                  env, challenge.otp_iv, challenge.otp_ciphertext
-                );
-                otpByOrder.set(challenge.order_code, {
-                  otp_code: otpCode,
-                  otp_expires_at: new Date(Number(challenge.expires_at)).toISOString(),
-                  otp_attempts: Number(challenge.attempts || 0)
-                });
-              } catch (decryptError) {
-                console.error('NYG Film admin OTP decrypt error:', decryptError?.name || 'DecryptError');
-              }
-            }
-            for (const order of orders) {
-              const activeOtp = otpByOrder.get(order.order_code);
-              if (activeOtp) Object.assign(order, activeOtp);
-            }
-          } catch (otpAdminError) {
-            console.error('NYG Film admin OTP list error:', otpAdminError?.name || 'OtpAdminError');
-          }
+          const orders=result.results||[];
+          const devices=await env.DB.prepare('SELECT order_code,registered_at,last_verified_at,status FROM nyg_film_device_access').all().catch(()=>({results:[]}));
+          const byCode=new Map((devices.results||[]).map(x=>[x.order_code,x]));
+          for(const o of orders){const d=byCode.get(o.order_code);o.device_status=d?.status==='active'&&d?.registered_at?'locked':'not_registered';o.device_registered_at=d?.registered_at||null;o.device_last_verified_at=d?.last_verified_at||null;o.access_expires_at=o.access_expires_at||(o.paid_at?new Date(Date.parse(String(o.paid_at).replace(' ','T')+'Z')+10*86400000).toISOString():null);}
           return reply({ success: true, orders });
+        }
+        if(path==='/api/films/admin/manual-order'&&method==='POST'){
+          if(!sameOrigin(request,url))return reply({error:'Ombi halijaruhusiwa.'},403);
+          const b=await request.json().catch(()=>null),filmId=Number(b?.film_id),name=String(b?.customer_name||'').trim(),phone=String(b?.customer_phone||'').trim(),amount=Number(b?.amount_tsh),source=String(b?.source||''),reference=String(b?.payment_reference||'').trim(),days=Number(b?.access_days||10);
+          if(!Number.isSafeInteger(filmId)||filmId<1||name.length<2||name.length>120||!/^\+?[0-9\s()-]{9,20}$/.test(phone)||!Number.isSafeInteger(amount)||amount<1||!['whatsapp','facebook','direct'].includes(source)||reference.length>120||!Number.isInteger(days)||days<1||days>90)return reply({error:'Kagua taarifa zote za oda.'},400);
+          const film=await env.DB.prepare("SELECT id,title,full_video_url FROM nyg_films WHERE id=? AND status='published'").bind(filmId).first();
+          if(!film||!/^[a-f0-9]{32}$/i.test(String(film.full_video_url||'')))return reply({error:'Filamu haijachapishwa au video yake haijawekwa.'},400);
+          const code='NYG-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomUUID().slice(0,6).toUpperCase(),expires=new Date(Date.now()+days*86400000).toISOString();
+          await env.DB.prepare("INSERT INTO nyg_film_orders(order_code,film_id,film_title,customer_name,customer_phone,amount_tsh,payment_status,created_at,paid_at,access_expires_at,source,payment_reference,created_by) VALUES(?,?,?,?,?,?,'paid',datetime('now'),datetime('now'),?,?,?,'CENTRAL_ADMIN')").bind(code,film.id,film.title,name,phone,amount,expires,source,reference||null).run();
+          const link='https://nygmusichub.com/nyg-film-watch.html?code='+encodeURIComponent(code),digits=phone.replace(/[^0-9]/g,''),wa=digits.startsWith('0')?'255'+digits.slice(1):digits;
+          return reply({success:true,order_code:code,watch_url:link,access_expires_at:expires,whatsapp_url:'https://wa.me/'+wa+'?text='+encodeURIComponent('Habari '+name+', malipo yako ya '+film.title+' yamethibitishwa. Tazama filamu ndani ya siku '+days+' kupitia link hii: '+link)},201);
+        }
+        if(path==='/api/films/admin/extend-access'&&method==='POST'){
+          if(!sameOrigin(request,url))return reply({error:'Ombi halijaruhusiwa.'},403);
+          const b=await request.json().catch(()=>null),id=Number(b?.id),days=Number(b?.days),note=String(b?.note||'').trim();
+          if(!Number.isSafeInteger(id)||id<1||!Number.isInteger(days)||days<1||days>90||note.length>300)return reply({error:'Kagua oda na siku za kuongeza.'},400);
+          const o=await env.DB.prepare('SELECT order_code,paid_at,access_expires_at,payment_status FROM nyg_film_orders WHERE id=?').bind(id).first();
+          if(!o||o.payment_status!=='paid')return reply({error:'Oda haijathibitishwa kuwa imelipwa.'},404);
+          const prev=o.access_expires_at?Date.parse(String(o.access_expires_at).replace(' ','T')+(String(o.access_expires_at).includes('Z')?'':'Z')):Date.parse(String(o.paid_at).replace(' ','T')+'Z')+10*86400000;
+          const next=new Date(Math.max(Date.now(),Number.isFinite(prev)?prev:Date.now())+days*86400000).toISOString();
+          await env.DB.prepare('UPDATE nyg_film_orders SET access_expires_at=? WHERE id=?').bind(next,id).run();
+          await env.DB.prepare("INSERT INTO nyg_film_device_reset_log(order_code,action,admin_note) VALUES(?,'access_extended',?)").bind(o.order_code,note||('Extension '+days+' days')).run();
+          return reply({success:true,access_expires_at:next});
+        }
+        if(path==='/api/films/admin/device-reset'&&method==='POST'){
+          if(!sameOrigin(request,url))return reply({error:'Ombi halijaruhusiwa.'},403);
+          const b=await request.json().catch(()=>null),id=Number(b?.id),note=String(b?.note||'').trim();
+          if(!Number.isSafeInteger(id)||id<1||note.length<3||note.length>300)return reply({error:'Weka oda na sababu ya Device Reset.'},400);
+          const o=await env.DB.prepare('SELECT order_code FROM nyg_film_orders WHERE id=?').bind(id).first();if(!o)return reply({error:'Oda haijapatikana.'},404);
+          await env.DB.prepare('DELETE FROM nyg_film_device_access WHERE order_code=?').bind(o.order_code).run();
+          await env.DB.prepare('DELETE FROM nyg_film_device_challenges WHERE order_code=?').bind(o.order_code).run().catch(()=>{});
+          await env.DB.prepare("INSERT INTO nyg_film_device_reset_log(order_code,action,admin_note) VALUES(?,'device_reset',?)").bind(o.order_code,note).run();
+          return reply({success:true});
         }
         if (path === '/api/films/admin/order-status' && method === 'POST') {
           if (!sameOrigin(request, url)) return reply({ error: 'Forbidden origin' }, 403);
