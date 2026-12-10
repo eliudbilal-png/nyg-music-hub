@@ -1188,7 +1188,7 @@ async function loadFilmOrdersAdminList() {
       state.style.fontWeight = 'bold';
       state.style.color = order.payment_status === 'paid' ? '#86efac' : '#fcd34d';
       const deviceInfo = document.createElement('p');
-      deviceInfo.textContent = 'KIFAA: ' + (order.device_status === 'locked' ? 'KIMEFUNGWA' : 'HAKJASAJILIWA') +
+      deviceInfo.textContent = 'KIFAA: ' + (order.device_status === 'locked' ? 'KIMEFUNGWA' : 'HAIJASAJILIWA') +
         ' | Chanzo: ' + (order.source || 'website') +
         ' | Mwisho wa ruhusa: ' + (order.access_expires_at ? new Date(order.access_expires_at).toLocaleString() : 'Haijaanza');
       deviceInfo.style.cssText = 'color:#cbd5e1;font-size:13px;';
