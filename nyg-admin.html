@@ -264,7 +264,17 @@
     <hr>
     <h3>NYG FILM — ODA ZA WATEJA</h3>
     <p>Oda zote zinahifadhiwa hapa. Hakiki muamala kwenye simu yako kabla ya kubadilisha hali kuwa IMELIPWA.</p>
-    <button type="button" id="refreshFilmOrdersButton">ONYESHA ODA</button>
+    <label for="filmOrdersSearch">TAFUTA ODA (ORDER CODE, JINA AU SIMU)</label>
+    <input id="filmOrdersSearch" type="search" maxlength="120" placeholder="Mfano: NYG-... au 07XXXXXXXX">
+    <label for="filmOrdersView">AINA YA ODA</label>
+    <select id="filmOrdersView">
+      <option value="recent">ODA ZA SIKU 30 ZA KARIBUNI</option>
+      <option value="expired">ODA ZILIZOISHA MUDA</option>
+      <option value="pending">ODA PENDING</option>
+      <option value="archive">ARCHIVE — ODA ZA ZAMANI NA ZILIZOISHA MUDA</option>
+      <option value="all">ODA ZOTE</option>
+    </select>
+    <button type="button" id="refreshFilmOrdersButton">TAFUTA / ONYESHA ODA</button>
     <p id="filmOrdersMessage" role="status"></p>
     <div id="filmOrdersList"></div>
     <hr>
@@ -1152,6 +1162,10 @@ document.getElementById('refreshFilmsButton')
 
 document.getElementById('refreshFilmOrdersButton')
   .addEventListener('click', loadFilmOrdersAdminList);
+document.getElementById('filmOrdersView').addEventListener('change', loadFilmOrdersAdminList);
+document.getElementById('filmOrdersSearch').addEventListener('keydown', event => {
+  if (event.key === 'Enter') { event.preventDefault(); loadFilmOrdersAdminList(); }
+});
 
 async function loadFilmOrdersAdminList() {
   const list = document.getElementById('filmOrdersList');
@@ -1159,7 +1173,10 @@ async function loadFilmOrdersAdminList() {
   list.replaceChildren();
   message.textContent = 'Inapakia oda za wateja...';
   try {
-    const response = await fetch('/api/films/admin/orders', {
+    const query = document.getElementById('filmOrdersSearch').value.trim();
+    const view = document.getElementById('filmOrdersView').value;
+    const params = new URLSearchParams({ q: query, view });
+    const response = await fetch('/api/films/admin/orders?' + params.toString(), {
       credentials: 'same-origin',
       cache: 'no-store'
     });
@@ -1168,7 +1185,7 @@ async function loadFilmOrdersAdminList() {
       throw new Error(data.error || 'Imeshindikana kusoma oda.');
     }
     const orders = data.orders || [];
-    message.textContent = 'Jumla ya oda: ' + orders.length;
+    message.textContent = 'Matokeo: ' + orders.length + (orders.length===500?' (onyesha hadi 500; tumia utafutaji kupunguza matokeo)':'') + ' | Mwonekano: ' + ({recent:'Siku 30 za karibuni',expired:'Zilizoisha muda',pending:'Pending',archive:'Archive',all:'Oda zote'}[view]||view);
     if (!orders.length) {
       message.textContent = 'Bado hakuna oda za filamu.';
       return;
@@ -1189,6 +1206,7 @@ async function loadFilmOrdersAdminList() {
       state.style.color = order.payment_status === 'paid' ? '#86efac' : '#fcd34d';
       const deviceInfo = document.createElement('p');
       deviceInfo.textContent = 'KIFAA: ' + (order.device_status === 'locked' ? 'KIMEFUNGWA' : 'HAIJASAJILIWA') +
+        ' | RUHUSA: ' + (order.access_state === 'expired' ? 'IMEISHA' : order.access_state === 'pending' ? 'PENDING' : 'INAENDELEA') +
         ' | Chanzo: ' + (order.source || 'website') +
         ' | Mwisho wa ruhusa: ' + (order.access_expires_at ? new Date(order.access_expires_at).toLocaleString() : 'Haijaanza');
       deviceInfo.style.cssText = 'color:#cbd5e1;font-size:13px;';
