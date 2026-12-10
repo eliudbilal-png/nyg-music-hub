@@ -119,6 +119,42 @@
     #loginForm[hidden] {
       display: none;
     }
+
+    .admin-accordion {
+      margin: 14px 0;
+      border: 1px solid #52749a;
+      border-radius: 12px;
+      background: #10243d;
+      overflow: hidden;
+      text-align: left;
+    }
+    .admin-accordion > summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 17px 16px;
+      min-height: 58px;
+      color: #fff;
+      font-size: 17px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .admin-accordion > summary::-webkit-details-marker { display: none; }
+    .admin-accordion > summary::after {
+      content: "⌄";
+      color: #fff;
+      font-size: 25px;
+      line-height: 1;
+      transition: transform .18s ease;
+    }
+    .admin-accordion[open] > summary {
+      background: #183653;
+      border-bottom: 1px solid #52749a;
+    }
+    .admin-accordion[open] > summary::after { transform: rotate(180deg); }
+    .admin-accordion-content { padding: 14px; }
   </style>
 </head>
 
@@ -153,6 +189,7 @@
 
   <div class="admin-menu">
 
+<details class="admin-accordion"><summary>MATUKIO YA NYG</summary><div class="admin-accordion-content">
     <h3>MATUKIO YA NYG</h3>
     <p>Picha, video, link na maelezo ya matukio.</p>
 
@@ -197,6 +234,8 @@
 <div id="eventsList"></div>
     <hr>
 
+</div></details>
+<details class="admin-accordion"><summary>NYG PURZLE GAME — MASHINDANO</summary><div class="admin-accordion-content">
     <h3>NYG PURZLE GAME — MASHINDANO</h3>
     <p>Chagua muda wa mashindano na zawadi za washindi watatu.</p>
 
@@ -229,6 +268,8 @@
 
     <hr>
     
+</div></details>
+<details class="admin-accordion"><summary>NYG QUIZ — ADMIN</summary><div class="admin-accordion-content">
 <h3>NYG QUIZ — ADMIN</h3>
 <p>Usimamizi wa maswali, benki ya maswali na mashindano.</p>
 <a href="/nyg-quiz-admin.html">FUNGUA NYG QUIZ ADMIN</a>
@@ -236,7 +277,9 @@
 
 
 
+</div></details>
     <hr>
+<details class="admin-accordion"><summary>NYG FILM — USIMAMIZI WA FILAMU</summary><div class="admin-accordion-content">
     <h3>NYG FILM — USIMAMIZI WA FILAMU</h3>
     <p>Weka poster URL na Cloudflare Stream Video IDs za vipande vitatu vya bure. Full Film ID itaongezwa filamu kamili ikishapakiwa. Filamu huhifadhiwa kama Draft kwanza.</p>
 
@@ -276,6 +319,8 @@
     <p id="filmsListMessage" role="status"></p>
     <div id="filmsList"></div>
     <hr>
+</div></details>
+<details class="admin-accordion"><summary>NYG FILM — MANUAL ORDER</summary><div class="admin-accordion-content">
     <h3>NYG FILM — MANUAL ORDER</h3>
     <p>Tengeneza oda kwa mteja aliyelipa kupitia WhatsApp, Facebook au njia nyingine ya moja kwa moja. Filamu moja kwa kila link.</p>
     <form id="filmManualOrderForm">
@@ -292,6 +337,8 @@
       <p id="manualOrderMessage" role="status" aria-live="polite"></p>
     </form>
     <hr>
+</div></details>
+<details class="admin-accordion"><summary>NYG FILM — ODA ZA WATEJA</summary><div class="admin-accordion-content">
     <h3>NYG FILM — ODA ZA WATEJA</h3>
     <p>Oda zote zinahifadhiwa hapa. Hakiki muamala kwenye simu yako kabla ya kubadilisha hali kuwa IMELIPWA.</p>
     <label for="filmOrdersSearch">TAFUTA ODA (ORDER CODE, JINA AU SIMU)</label>
@@ -309,6 +356,8 @@
     <div id="filmOrdersList"></div>
     <hr>
 
+</div></details>
+<details class="admin-accordion"><summary>FURSA ZA KAZI</summary><div class="admin-accordion-content">
     <h3>FURSA ZA KAZI</h3>
     <p>Matangazo ya kazi na maombi ya waombaji.</p>
     
@@ -356,24 +405,33 @@
 
     <hr>
 
+</div></details>
+<details class="admin-accordion"><summary>SHUHUDA</summary><div class="admin-accordion-content">
     <h3>SHUHUDA</h3>
     <p>Shuhuda za sauti na maoni.</p>
 
     <hr>
 
+</div></details>
+<details class="admin-accordion"><summary>VIDEO HUB</summary><div class="admin-accordion-content">
     <h3>VIDEO HUB</h3>
     <p>Video, maoni na takwimu.</p>
 
     <hr>
 
+</div></details>
+<details class="admin-accordion"><summary>MATANGAZO</summary><div class="admin-accordion-content">
     <h3>MATANGAZO</h3>
     <p>Matangazo na promosheni za website.</p>
 
     <hr>
 
+</div></details>
+<details class="admin-accordion"><summary>SEHEMU NYINGINE</summary><div class="admin-accordion-content">
     <h3>SEHEMU NYINGINE</h3>
     <p>Usimamizi wa sehemu nyingine za NYG CENTER.</p>
 
+</div></details>
   </div>
 
   <button id="logoutButton" type="button">
