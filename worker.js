@@ -41,6 +41,65 @@ async function verifyFilmDeviceSignature(env,orderCode,request){
  if(Number(used.meta?.changes||0)!==1)return{ok:false,status:409,error:'Uthibitisho tayari umetumika.'};
  await env.DB.prepare("UPDATE nyg_film_device_access SET last_verified_at=datetime('now') WHERE order_code=?").bind(orderCode).run();return{ok:true};
  }catch(e){console.error('Film device verify',e?.name);return{ok:false,status:403,error:'Imeshindikana kuthibitisha kifaa.'};}}
+async function ensureFilmDeviceSchema(env) {
+  if (!env?.DB) throw new Error('Database haijaunganishwa.');
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS nyg_film_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_code TEXT NOT NULL UNIQUE,
+      film_id INTEGER NOT NULL,
+      film_title TEXT NOT NULL,
+      customer_name TEXT NOT NULL,
+      customer_phone TEXT NOT NULL,
+      amount_tsh INTEGER NOT NULL,
+      payment_status TEXT NOT NULL DEFAULT 'pending',
+      premium_link TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      paid_at TEXT
+    )
+  `).run();
+
+  const orderColumns = await env.DB.prepare('PRAGMA table_info(nyg_film_orders)').all();
+  const existingOrderColumns = new Set((orderColumns.results || []).map(column => column.name));
+  if (!existingOrderColumns.has('access_expires_at')) {
+    await env.DB.prepare('ALTER TABLE nyg_film_orders ADD COLUMN access_expires_at TEXT').run();
+  }
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS nyg_film_device_access (
+      order_code TEXT PRIMARY KEY,
+      phone TEXT NOT NULL,
+      device_hash TEXT NOT NULL,
+      verified_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `).run();
+
+  const deviceColumns = await env.DB.prepare('PRAGMA table_info(nyg_film_device_access)').all();
+  const existingDeviceColumns = new Set((deviceColumns.results || []).map(column => column.name));
+  const requiredDeviceColumns = [
+    ['public_key', 'TEXT'],
+    ['registered_at', 'TEXT'],
+    ['last_verified_at', 'TEXT'],
+    ['status', "TEXT NOT NULL DEFAULT 'active'"]
+  ];
+  for (const [column, definition] of requiredDeviceColumns) {
+    if (!existingDeviceColumns.has(column)) {
+      await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN ' + column + ' ' + definition).run();
+    }
+  }
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS nyg_film_device_challenges (
+      challenge_id TEXT PRIMARY KEY,
+      order_code TEXT NOT NULL,
+      nonce TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      used_at INTEGER
+    )
+  `).run();
+}
+
 async function deriveFilmOtpEncryptionKey(env) {
   if (!env.ADMIN_SESSION_SECRET) throw new Error('ADMIN_SESSION_SECRET haijawekwa.');
   const material = await crypto.subtle.digest(
@@ -3280,13 +3339,7 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
       if(!sameOrigin(request,url))return reply({error:'Ombi halijaruhusiwa.'},403);
       if(!env.DB)return reply({error:'Database haijaunganishwa.'},503);
       try{
-       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_device_access(
-         order_code TEXT PRIMARY KEY, phone TEXT NOT NULL, device_hash TEXT NOT NULL,
-         verified_at TEXT NOT NULL DEFAULT (datetime('now'))
-       )`).run();
-       await env.DB.prepare("ALTER TABLE nyg_film_orders ADD COLUMN access_expires_at TEXT").run().catch(()=>{});
-       for(const [col,def] of [['public_key','TEXT'],['registered_at','TEXT'],['last_verified_at','TEXT'],['status',"TEXT NOT NULL DEFAULT 'active'"]]) await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN '+col+' '+def).run().catch(()=>{});
-       await env.DB.prepare('CREATE TABLE IF NOT EXISTS nyg_film_device_challenges(challenge_id TEXT PRIMARY KEY,order_code TEXT NOT NULL,nonce TEXT NOT NULL,expires_at INTEGER NOT NULL,used_at INTEGER)').run();
+       await ensureFilmDeviceSchema(env);
        const b=await request.json().catch(()=>null),code=String(b?.code||'').trim().toUpperCase();
        if(!/^NYG-[A-Z0-9]+-[A-Z0-9]{6}$/.test(code))return reply({error:'Namba ya oda si sahihi.'},400);
        const o=await env.DB.prepare('SELECT customer_phone,payment_status,paid_at,access_expires_at FROM nyg_film_orders WHERE order_code=?').bind(code).first();
@@ -3591,12 +3644,7 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
           updated_at TEXT NOT NULL DEFAULT (datetime('now')),
           UNIQUE(film_id, episode_number)
         )`).run();
-        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_device_access (
-          order_code TEXT PRIMARY KEY, phone TEXT NOT NULL, device_hash TEXT NOT NULL,
-          verified_at TEXT NOT NULL DEFAULT (datetime('now'))
-        )`).run();
-        await env.DB.prepare('ALTER TABLE nyg_film_orders ADD COLUMN access_expires_at TEXT').run().catch(()=>{});
-        for(const [col,def] of [['public_key','TEXT'],['registered_at','TEXT'],['last_verified_at','TEXT'],['status',"TEXT NOT NULL DEFAULT 'active'"]]) await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN '+col+' '+def).run().catch(()=>{});
+        await ensureFilmDeviceSchema(env);
         const order = await env.DB.prepare(`
           SELECT o.order_code, o.film_id, o.payment_status, o.paid_at, o.access_expires_at,
                  f.full_video_url, f.title
@@ -3728,13 +3776,18 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
             paid_at TEXT
           )
         `).run();
-        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_device_access (order_code TEXT PRIMARY KEY, phone TEXT NOT NULL, device_hash TEXT NOT NULL, verified_at TEXT NOT NULL DEFAULT (datetime('now')) )`).run();
-        await env.DB.prepare('ALTER TABLE nyg_film_orders ADD COLUMN access_expires_at TEXT').run().catch(()=>{});
-        for(const [col,def] of [['source',"TEXT NOT NULL DEFAULT 'website'"],['payment_reference','TEXT'],['created_by','TEXT']]) await env.DB.prepare('ALTER TABLE nyg_film_orders ADD COLUMN '+col+' '+def).run().catch(()=>{});
-        await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN public_key TEXT').run().catch(()=>{});
-        await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN registered_at TEXT').run().catch(()=>{});
-        await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN last_verified_at TEXT').run().catch(()=>{});
-        await env.DB.prepare("ALTER TABLE nyg_film_device_access ADD COLUMN status TEXT NOT NULL DEFAULT 'active'").run().catch(()=>{});
+        await ensureFilmDeviceSchema(env);
+        const orderColumns = await env.DB.prepare('PRAGMA table_info(nyg_film_orders)').all();
+        const existingOrderColumns = new Set((orderColumns.results || []).map(column => column.name));
+        for (const [column, definition] of [
+          ['source', "TEXT NOT NULL DEFAULT 'website'"],
+          ['payment_reference', 'TEXT'],
+          ['created_by', 'TEXT']
+        ]) {
+          if (!existingOrderColumns.has(column)) {
+            await env.DB.prepare('ALTER TABLE nyg_film_orders ADD COLUMN ' + column + ' ' + definition).run();
+          }
+        }
         await env.DB.prepare("CREATE TABLE IF NOT EXISTS nyg_film_device_reset_log(id INTEGER PRIMARY KEY AUTOINCREMENT,order_code TEXT NOT NULL,action TEXT NOT NULL,admin_note TEXT,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
         if (path === '/api/films/admin/orders' && method === 'GET') {
           const result = await env.DB.prepare(`
