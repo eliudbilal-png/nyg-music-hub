@@ -246,6 +246,22 @@
     <p id="filmsListMessage" role="status"></p>
     <div id="filmsList"></div>
     <hr>
+    <h3>NYG FILM — MANUAL ORDER</h3>
+    <p>Tengeneza oda kwa mteja aliyelipa kupitia WhatsApp, Facebook au njia nyingine ya moja kwa moja. Filamu moja kwa kila link.</p>
+    <form id="filmManualOrderForm">
+      <label for="manualFilmId">CHAGUA FILAMU MOJA</label>
+      <select id="manualFilmId" required><option value="">Inapakia filamu...</option></select>
+      <label for="manualCustomerName">JINA LA MTEJA</label><input id="manualCustomerName" maxlength="120" required>
+      <label for="manualCustomerPhone">NAMBA YA SIMU</label><input id="manualCustomerPhone" type="tel" placeholder="07XXXXXXXX" required>
+      <label for="manualAmount">KIASI KILICHOLIPWA (TSh)</label><input id="manualAmount" type="number" min="1" step="1" required>
+      <label for="manualSource">CHANZO CHA ODA</label>
+      <select id="manualSource" required><option value="whatsapp">WhatsApp</option><option value="facebook">Facebook</option><option value="direct">Direct / Nyingine</option></select>
+      <label for="manualPaymentReference">REFERENCE YA MUAMALA (SI LAZIMA)</label><input id="manualPaymentReference" maxlength="120">
+      <label for="manualAccessDays">SIKU ZA KUTAZAMA</label><input id="manualAccessDays" type="number" min="1" max="90" value="10" required>
+      <button type="submit" id="createManualOrderButton">TENGENEZA ODA NA LINK</button>
+      <p id="manualOrderMessage" role="status" aria-live="polite"></p>
+    </form>
+    <hr>
     <h3>NYG FILM — ODA ZA WATEJA</h3>
     <p>Oda zote zinahifadhiwa hapa. Hakiki muamala kwenye simu yako kabla ya kubadilisha hali kuwa IMELIPWA.</p>
     <button type="button" id="refreshFilmOrdersButton">ONYESHA ODA</button>
@@ -1171,15 +1187,11 @@ async function loadFilmOrdersAdminList() {
       state.textContent = 'MALIPO: ' + (order.payment_status === 'paid' ? 'IMELIPWA' : 'PENDING');
       state.style.fontWeight = 'bold';
       state.style.color = order.payment_status === 'paid' ? '#86efac' : '#fcd34d';
-      const otpInfo = document.createElement('p');
-      if (order.otp_code) {
-        otpInfo.textContent = 'OTP YA MTEJA: ' + order.otp_code +
-          ' | Inaisha: ' + new Date(order.otp_expires_at).toLocaleTimeString();
-        otpInfo.style.cssText = 'font-weight:bold;color:#86efac;background:#10251b;padding:9px;border-radius:6px;letter-spacing:1px;';
-      } else {
-        otpInfo.textContent = 'OTP: Hakuna OTP hai iliyoombwa kwa sasa.';
-        otpInfo.style.cssText = 'color:#94a3b8;font-size:13px;';
-      }
+      const deviceInfo = document.createElement('p');
+      deviceInfo.textContent = 'KIFAA: ' + (order.device_status === 'locked' ? 'KIMEFUNGWA' : 'HAKJASAJILIWA') +
+        ' | Chanzo: ' + (order.source || 'website') +
+        ' | Mwisho wa ruhusa: ' + (order.access_expires_at ? new Date(order.access_expires_at).toLocaleString() : 'Haijaanza');
+      deviceInfo.style.cssText = 'color:#cbd5e1;font-size:13px;';
       const contact = document.createElement('a');
       const phone = String(order.customer_phone || '').replace(/[^0-9]/g, '');
       contact.href = 'https://wa.me/' + (phone.startsWith('0') ? '255' + phone.slice(1) : phone);
@@ -1224,7 +1236,23 @@ async function loadFilmOrdersAdminList() {
           statusButton.disabled = false;
         }
       });
-      card.append(heading, details, state, otpInfo, contact, statusButton);
+      const extendButton=document.createElement('button');
+      extendButton.type='button';extendButton.textContent='ONGEZA MUDA WA KUTAZAMA';extendButton.style.background='#0f766e';
+      extendButton.addEventListener('click',async()=>{
+        const days=Number(prompt('Ongeza siku ngapi? (1 hadi 90)','5'));if(!Number.isInteger(days)||days<1||days>90)return;
+        const note=prompt('Sababu ya kuongeza muda (hiari)','Mteja hajaweza kumaliza episodes')||'';
+        extendButton.disabled=true;
+        try{const r=await fetch('/api/films/admin/extend-access',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:order.id,days,note})});const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'Extension imeshindikana.');alert('Muda umeongezwa hadi '+new Date(d.access_expires_at).toLocaleString());await loadFilmOrdersAdminList();}catch(e){alert(e.message);extendButton.disabled=false;}
+      });
+      const resetButton=document.createElement('button');
+      resetButton.type='button';resetButton.textContent='RESET DEVICE';resetButton.style.background='#b45309';
+      resetButton.addEventListener('click',async()=>{
+        if(!confirm('Una uhakika unataka kufungua lock ya kifaa kwa oda hii?'))return;
+        const note=prompt('Sababu ya Device Reset:','Mteja amebadilisha simu');if(!note||note.trim().length<3)return;
+        resetButton.disabled=true;
+        try{const r=await fetch('/api/films/admin/device-reset',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:order.id,note})});const d=await r.json().catch(()=>({}));if(!r.ok||!d.success)throw new Error(d.error||'Reset imeshindikana.');await loadFilmOrdersAdminList();}catch(e){alert(e.message);resetButton.disabled=false;}
+      });
+      card.append(heading,details,state,deviceInfo,contact,statusButton,extendButton,resetButton);
       list.appendChild(card);
     }
   } catch (error) {
@@ -1233,6 +1261,18 @@ async function loadFilmOrdersAdminList() {
 }
 
 
+document.getElementById('filmManualOrderForm').addEventListener('submit',async event=>{
+ event.preventDefault();const button=document.getElementById('createManualOrderButton'),status=document.getElementById('manualOrderMessage');
+ button.disabled=true;status.textContent='Inatengeneza oda...';
+ try{
+  const payload={film_id:Number(document.getElementById('manualFilmId').value),customer_name:document.getElementById('manualCustomerName').value.trim(),customer_phone:document.getElementById('manualCustomerPhone').value.trim(),amount_tsh:Number(document.getElementById('manualAmount').value),source:document.getElementById('manualSource').value,payment_reference:document.getElementById('manualPaymentReference').value.trim(),access_days:Number(document.getElementById('manualAccessDays').value)};
+  const r=await fetch('/api/films/admin/manual-order',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const d=await r.json().catch(()=>({}));if(!r.ok||d.success!==true)throw new Error(d.error||'Oda haikuundwa.');
+  status.textContent='Oda '+d.order_code+' imetengenezwa. Link: '+d.watch_url;
+  const open=window.open(d.whatsapp_url,'_blank');if(!open)status.textContent+=' | WhatsApp link: '+d.whatsapp_url;
+  event.target.reset();document.getElementById('manualAccessDays').value='10';await loadFilmOrdersAdminList();
+ }catch(e){status.textContent=e.message;}finally{button.disabled=false;}
+});
 async function loadFilmsAdminList() {
   const list = document.getElementById('filmsList');
   const message = document.getElementById('filmsListMessage');
@@ -1248,6 +1288,8 @@ async function loadFilmsAdminList() {
       throw new Error(result.error || 'Imeshindikana kusoma filamu.');
     }
     const films = result.films || [];
+    const manualSelect=document.getElementById('manualFilmId');
+    if(manualSelect){manualSelect.replaceChildren();const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Chagua filamu';manualSelect.appendChild(placeholder);for(const f of films.filter(x=>x.status==='published')){const option=document.createElement('option');option.value=String(f.id);option.textContent=f.title+' — TSh '+Number(f.price_tsh).toLocaleString('en-US');manualSelect.appendChild(option);}}
     message.textContent = 'Jumla ya filamu: ' + films.length;
     if (!films.length) {
       message.textContent = 'Bado hakuna filamu zilizohifadhiwa.';
