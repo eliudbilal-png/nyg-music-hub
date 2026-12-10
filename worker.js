@@ -37,7 +37,7 @@ async function verifyFilmDeviceSignature(env,orderCode,request){
  try{const key=await crypto.subtle.importKey('jwk',JSON.parse(d.public_key),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
  const ok=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,base64UrlToBytes(sig),enc.encode(orderCode+':'+c.nonce));
  if(!ok)return{ok:false,status:403,error:'Kifaa hiki hakina ruhusa ya oda hii.'};
- const used=await env.DB.prepare('UPDATE nyg_film_device_challenges SET used_at=? WHERE challenge_id=? AND used_at IS NULL AND expires_at>?').bind(Date.now(),id,Date.now()).run();
+ const used=await env.DB.prepare('UPDATE nyg_film_device_challenges SET used_at=? WHERE challenge_id=? AND order_code=? AND used_at IS NULL AND expires_at>?').bind(Date.now(),id,orderCode,Date.now()).run();
  if(Number(used.meta?.changes||0)!==1)return{ok:false,status:409,error:'Uthibitisho tayari umetumika.'};
  await env.DB.prepare("UPDATE nyg_film_device_access SET last_verified_at=datetime('now') WHERE order_code=?").bind(orderCode).run();return{ok:true};
  }catch(e){console.error('Film device verify',e?.name);return{ok:false,status:403,error:'Imeshindikana kuthibitisha kifaa.'};}}
