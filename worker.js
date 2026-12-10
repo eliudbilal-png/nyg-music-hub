@@ -3728,6 +3728,7 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
             paid_at TEXT
           )
         `).run();
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_device_access (order_code TEXT PRIMARY KEY, phone TEXT NOT NULL, device_hash TEXT NOT NULL, verified_at TEXT NOT NULL DEFAULT (datetime('now')) )`).run();
         await env.DB.prepare('ALTER TABLE nyg_film_orders ADD COLUMN access_expires_at TEXT').run().catch(()=>{});
         for(const [col,def] of [['source',"TEXT NOT NULL DEFAULT 'website'"],['payment_reference','TEXT'],['created_by','TEXT']]) await env.DB.prepare('ALTER TABLE nyg_film_orders ADD COLUMN '+col+' '+def).run().catch(()=>{});
         await env.DB.prepare('ALTER TABLE nyg_film_device_access ADD COLUMN public_key TEXT').run().catch(()=>{});
