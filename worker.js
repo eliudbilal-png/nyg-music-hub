@@ -3358,8 +3358,12 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
        }
        const lock=await env.DB.prepare("SELECT status FROM nyg_film_device_access WHERE order_code=?").bind(code).first();
        if(!lock||lock.status!=='active')return reply({error:'Kifaa hakijasajiliwa.'},401);
+       const now=Date.now();
+       await env.DB.prepare('DELETE FROM nyg_film_device_challenges WHERE order_code=? AND (used_at IS NOT NULL OR expires_at<=?)').bind(code,now).run();
+       const pending=await env.DB.prepare('SELECT COUNT(*) AS total FROM nyg_film_device_challenges WHERE order_code=? AND used_at IS NULL AND expires_at>?').bind(code,now).first();
+       if(Number(pending?.total||0)>=5)return reply({error:'Kuna majaribio mengi ya uthibitisho. Subiri dakika mbili kisha jaribu tena.'},429);
        const id=crypto.randomUUID(),nonce=bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
-       await env.DB.prepare('INSERT INTO nyg_film_device_challenges VALUES(?,?,?,?,NULL)').bind(id,code,nonce,Date.now()+120000).run();
+       await env.DB.prepare('INSERT INTO nyg_film_device_challenges VALUES(?,?,?,?,NULL)').bind(id,code,nonce,now+120000).run();
        return reply({success:true,challenge_id:id,nonce});
       }catch(e){console.error('NYG Film device route',e);return reply({error:'Imeshindikana kusajili/kuthibitisha kifaa.'},500);}
     }
