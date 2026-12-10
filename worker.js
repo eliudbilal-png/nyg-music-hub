@@ -3675,7 +3675,7 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
               'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-              exp: Math.min(Math.floor(Date.now() / 1000) + 24 * 60 * 60,
+              exp: Math.min(Math.floor(Date.now() / 1000) + 15 * 60,
                 Math.floor(accessEndsAt / 1000)),
               downloadable: false
             })
