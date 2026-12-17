@@ -48,23 +48,34 @@ footer strong{color:#fff}
   </div>
 </section>
 <main>
-  <h2 class="section-title">FILAMU ZETU</h2>
-  <p class="section-sub">Tazama vipande vya bure, kisha wasiliana nasi kuagiza filamu kamili.</p>
-  <div id="filmCatalog" class="catalog">
-    <div class="empty"><div class="empty-mark">🎬</div><h3>TUNAPAKIA FILAMU...</h3><p>Tafadhali subiri kidogo.</p></div>
+  <div id="filmCategories">
+    <section class="paid-films-section" id="paid-films">
+      <h2 class="section-title">FILAMU ZA KULIPIA</h2>
+      <p class="section-sub">Chagua filamu, angalia preview ya bure, kisha nunua ruhusa ya kutazama filamu kamili.</p>
+      <button class="short-films-banner-link" id="openPaidFilmsBanner" type="button" aria-label="Fungua filamu za kulipia" aria-expanded="false" aria-controls="paidFilmsInside">
+        <img class="short-films-banner" src="/nyg-paid-films-banner.png" alt="NYG FILMS — Series za kulipia" loading="lazy">
+      </button>
+      <button class="short-films-open-cta paid-films-open-cta" id="openPaidFilms" type="button" aria-expanded="false" aria-controls="paidFilmsInside">▶ FUNGUA FILAMU ZA KULIPIA</button>
+      <div id="paidFilmsInside" hidden>
+        <button class="short-films-back" id="closePaidFilms" type="button">← RUDI KWENYE MAKUNDI YA FILAMU</button>
+        <div id="filmCatalog" class="catalog">
+          <div class="empty"><div class="empty-mark">🎬</div><h3>TUNAPAKIA FILAMU...</h3><p>Tafadhali subiri kidogo.</p></div>
+        </div>
+      </div>
+    </section>
+    <section class="short-films-section" id="short-films">
+      <h2 class="section-title">FILAMU ZA BURE</h2>
+      <p class="section-sub">Comedy na Serious/Drama. Tazama Short Films hizi bure kabisa.</p>
+      <button class="short-films-banner-link" id="openShortFilmsBanner" type="button" aria-label="Fungua NYG Short Films za bure" aria-expanded="false" aria-controls="shortFilmsInside">
+        <img class="short-films-banner" src="/nyg-short-films-banner.png" alt="NYG Short Films — filamu fupi za bure" loading="lazy">
+      </button>
+      <button class="short-films-open-cta" id="openShortFilms" type="button" aria-expanded="false" aria-controls="shortFilmsInside">▶ FUNGUA FILAMU ZA BURE</button>
+      <div id="shortFilmsInside" hidden>
+        <button class="short-films-back" id="closeShortFilms" type="button">← RUDI KWENYE MAKUNDI YA FILAMU</button>
+        <div id="shortFilmCatalog" class="catalog"><div class="empty"><div class="empty-mark">🎞️</div><h3>TUNAPAKIA SHORT FILMS...</h3><p>Tafadhali subiri kidogo.</p></div></div>
+      </div>
+    </section>
   </div>
-  <section class="short-films-section" id="short-films">
-    <button class="short-films-banner-link" id="openShortFilmsBanner" type="button" aria-label="Fungua NYG Short Films za bure" aria-expanded="false" aria-controls="shortFilmsInside">
-      <img class="short-films-banner" src="/nyg-short-films-banner.png" alt="NYG Short Films — filamu fupi za bure" loading="lazy">
-    </button>
-    <h2 class="section-title">NYG SHORT FILMS — FREE</h2>
-    <p class="section-sub">Comedy na Serious/Drama. Filamu hizi zote ni bure kabisa.</p>
-    <button class="short-films-open-cta" id="openShortFilms" type="button" aria-expanded="false" aria-controls="shortFilmsInside">▶ FUNGUA SHORT FILMS KUTAZAMA FREE</button>
-    <div id="shortFilmsInside" hidden>
-      <button class="short-films-back" id="closeShortFilms" type="button">← RUDI KWENYE FILAMU ZOTE</button>
-      <div id="shortFilmCatalog" class="catalog"><div class="empty"><div class="empty-mark">🎞️</div><h3>TUNAPAKIA SHORT FILMS...</h3><p>Tafadhali subiri kidogo.</p></div></div>
-    </div>
-  </section>
 </main>
 <style>
 .catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px}
@@ -120,6 +131,10 @@ footer strong{color:#fff}
 .short-films-open-cta{display:block;width:100%;margin:22px auto 28px;padding:17px 14px;border:0;border-radius:10px;background:#138044;color:#fff;font-size:18px;font-weight:900;cursor:pointer;box-shadow:0 6px 18px #0004}
 .short-films-open-cta:active{transform:scale(.99)}
 .short-films-open-cta:focus-visible{outline:3px solid #38bdf8;outline-offset:4px}
+.paid-films-section{margin-bottom:58px;padding-bottom:42px;border-bottom:1px solid #294765}
+.paid-films-open-cta{background:#a71924}
+.paid-films-open-cta:active{background:#86131d}
+#filmCategories[hidden]{display:none}
 #shortFilmsInside[hidden]{display:none}
 .short-films-banner{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;transition:transform .2s}
 .short-films-banner-link:active .short-films-banner{transform:scale(1.01)}
@@ -141,12 +156,12 @@ footer strong{color:#fff}
  const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const params=new URLSearchParams(location.search);
  const filmId=params.get('id');
+ const filmCategories=document.getElementById('filmCategories');
+ if(filmId&&filmCategories)filmCategories.hidden=true;
  const streamFrame=id=>'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/'+encodeURIComponent(id)+'/iframe';
  const streamThumb=id=>'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/'+encodeURIComponent(id)+'/thumbnails/thumbnail.jpg';
  const formatPrice=value=>'TSh '+Number(value).toLocaleString('en-US');
  function showCatalog(films){
-  document.querySelector('.section-title').textContent='FILAMU ZETU';
-  document.querySelector('.section-sub').textContent='Chagua cover ya filamu unayotaka kutazama.';
   root.innerHTML=films.map(f=>{
    const title=escapeHtml(f.title);
    return '<a class="film-card" href="/nyg-film.html?id='+encodeURIComponent(f.id)+'" style="display:block;color:inherit;text-decoration:none"><img src="'+escapeHtml(f.cover_url)+'" alt="Poster ya '+title+'" loading="lazy"><div class="film-info"><h3>'+title+'</h3><span class="order-link">FUNGUA FILAMU</span></div></a>';
@@ -232,11 +247,25 @@ footer strong{color:#fff}
    if(!film)throw new Error('Filamu haijapatikana au haijachapishwa.');
    showFilm(film);
   }else if(!films.length){
-   root.innerHTML='<div class="empty"><div class="empty-mark">🎬</div><h3>FILAMU ZINAANDAALIWA</h3><p>Filamu mpya zitaonekana hapa mara tu zitakapochapishwa.</p></div>';
+   root.innerHTML='<div class="empty"><div class="empty-mark">🎬</div><h3>FILAMU ZA KULIPIA ZINAANDAALIWA</h3><p>Filamu mpya zitaonekana hapa mara tu zitakapochapishwa.</p></div>';
   }else showCatalog(films);
  }catch(error){root.innerHTML='<div class="empty"><h3>FILAMU HAZIJAPATIKANA</h3><p>'+escapeHtml(error.message)+'</p></div>';}
 
  if(!filmId){
+  const paidInside=document.getElementById('paidFilmsInside');
+  const openPaidButtons=[document.getElementById('openPaidFilms'),document.getElementById('openPaidFilmsBanner')];
+  const closePaid=document.getElementById('closePaidFilms');
+  const openPaidFolder=()=>{
+   paidInside.hidden=false;
+   openPaidButtons.forEach(button=>button.setAttribute('aria-expanded','true'));
+   paidInside.scrollIntoView({behavior:'smooth',block:'start'});
+  };
+  openPaidButtons.forEach(button=>button.addEventListener('click',openPaidFolder));
+  closePaid.addEventListener('click',()=>{
+   paidInside.hidden=true;
+   openPaidButtons.forEach(button=>button.setAttribute('aria-expanded','false'));
+   document.getElementById('paid-films').scrollIntoView({behavior:'smooth',block:'start'});
+  });
   const shortRoot=document.getElementById('shortFilmCatalog');
   const shortInside=document.getElementById('shortFilmsInside');
   const openShortButtons=[document.getElementById('openShortFilms'),document.getElementById('openShortFilmsBanner')];
@@ -250,7 +279,7 @@ footer strong{color:#fff}
   closeShort.addEventListener('click',()=>{
    shortInside.hidden=true;
    openShortButtons.forEach(button=>button.setAttribute('aria-expanded','false'));
-   document.getElementById('openShortFilms').scrollIntoView({behavior:'smooth',block:'center'});
+   document.getElementById('short-films').scrollIntoView({behavior:'smooth',block:'start'});
   });
   try{
    const response=await fetch('/api/films/shorts',{cache:'no-store'}),data=await response.json();
