@@ -408,9 +408,10 @@ main{padding:22px 14px 42px}
    shortRoot.querySelectorAll('.short-film-share').forEach(button=>button.addEventListener('click',async()=>{
     const shareUrl=new URL('/nyg-film.html?short='+encodeURIComponent(button.dataset.id),location.origin).href;
     const shareTitle=button.dataset.title+' | NYG SHORT FILMS';
-    const shareText=(button.dataset.description?button.dataset.description+' ':'')+'Tazama filamu hii bure kwenye NYG FILM: '+shareUrl;
+    const shareText=(button.dataset.description?button.dataset.description+' ':'')+'Tazama filamu hii bure kwenye NYG FILM.';
     if(navigator.share){try{await navigator.share({title:shareTitle,text:shareText,url:shareUrl});return;}catch(error){if(error.name==='AbortError')return;}}
-    window.open('https://wa.me/?text='+encodeURIComponent(shareText),'_blank','noopener');
+    const whatsappText=shareText+' '+shareUrl;
+    window.open('https://wa.me/?text='+encodeURIComponent(whatsappText),'_blank','noopener');
    }));
    const player=document.createElement('div');player.className='free-player';player.innerHTML='<div class="free-player-panel"><button class="free-player-close" type="button">FUNGA ✕</button><h3 class="free-player-title"></h3><iframe class="free-player-frame" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowfullscreen></iframe></div>';document.body.appendChild(player);
     const close=()=>{player.classList.remove('open');player.querySelector('iframe').src='';};player.querySelector('.free-player-close').addEventListener('click',close);player.addEventListener('click',e=>{if(e.target===player)close();});
