@@ -320,6 +320,19 @@
     <div id="filmsList"></div>
     <hr>
 </div></details>
+
+<details class="admin-accordion"><summary>NYG SHORT FILMS — FREE</summary><div class="admin-accordion-content">
+ <h3>NYG SHORT FILMS — FREE</h3><p>Ongeza filamu fupi za bure. Pakia video Cloudflare Stream, kisha bandika Video ID yake hapa. Hakuna malipo wala oda.</p>
+ <form id="shortFilmForm">
+  <input type="hidden" id="shortFilmId">
+  <label for="shortFilmTitle">JINA LA SHORT FILM</label><input id="shortFilmTitle" maxlength="160" required>
+  <label for="shortFilmCategory">AINA YA FILAMU</label><select id="shortFilmCategory"><option value="comedy">COMEDY</option><option value="serious">SERIOUS / DRAMA</option></select>
+  <label for="shortFilmDescription">MAELEZO (SI LAZIMA)</label><textarea id="shortFilmDescription" rows="3" maxlength="2000"></textarea>
+  <label for="shortFilmCover">LINK YA COVER (HTTPS)</label><input id="shortFilmCover" type="url" placeholder="https://..." required>
+  <label for="shortFilmVideo">CLOUDFLARE STREAM VIDEO ID</label><input id="shortFilmVideo" maxlength="32" placeholder="Video ID ya herufi/namba 32" required>
+  <button type="submit" id="saveShortFilm">HIFADHI SHORT FILM</button><button type="button" id="cancelShortFilmEdit" hidden>GHAIRI MAREKEBISHO</button><p id="shortFilmMessage" role="status"></p>
+ </form><h3>SHORT FILMS ZILIZOHIFADHIWA</h3><button type="button" id="refreshShortFilms">ONYESHA / SASISHA ORODHA</button><div id="shortFilmsAdminList"></div>
+</div></details>
 <details class="admin-accordion"><summary>NYG FILM — MANUAL ORDER</summary><div class="admin-accordion-content">
     <h3>NYG FILM — MANUAL ORDER</h3>
     <p>Tengeneza oda kwa mteja aliyelipa kupitia WhatsApp, Facebook au njia nyingine ya moja kwa moja. Filamu moja kwa kila link.</p>
@@ -1587,6 +1600,25 @@ async function loadFilmsAdminList() {
   }
 }
 
+
+
+
+async function loadShortFilmsAdmin(){
+ const list=document.getElementById('shortFilmsAdminList');if(!list)return;list.textContent='Inapakia...';
+ try{const r=await fetch('/api/films/shorts/admin/list',{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||!d.success)throw new Error(d.error||'Imeshindikana kusoma orodha.');
+  list.innerHTML='';if(!d.films.length){list.textContent='Bado hakuna short film.';return;}
+  d.films.forEach(f=>{const card=document.createElement('div');card.style.cssText='padding:12px;margin:12px 0;border:1px solid #52749a;border-radius:9px;background:#0b1d33';
+   const title=document.createElement('strong');title.textContent=f.title+' — '+(f.category==='comedy'?'COMEDY':'SERIOUS / DRAMA')+' — '+(f.status==='published'?'IMECHAPISHWA':'DRAFT');card.appendChild(title);
+   const edit=document.createElement('button');edit.type='button';edit.textContent='HARIRI';edit.addEventListener('click',()=>{document.getElementById('shortFilmId').value=f.id;document.getElementById('shortFilmTitle').value=f.title;document.getElementById('shortFilmCategory').value=f.category;document.getElementById('shortFilmDescription').value=f.description||'';document.getElementById('shortFilmCover').value=f.cover_url;document.getElementById('shortFilmVideo').value=f.video_id;document.getElementById('saveShortFilm').textContent='HIFADHI MABADILIKO';document.getElementById('cancelShortFilmEdit').hidden=false;document.getElementById('shortFilmForm').scrollIntoView({behavior:'smooth'});});card.appendChild(edit);
+   const status=document.createElement('button');status.type='button';status.textContent=f.status==='published'?'RUDISHA DRAFT':'CHAPISHA';status.style.background=f.status==='published'?'#475569':'#14783a';status.addEventListener('click',async()=>{const r=await fetch('/api/films/shorts/admin/status',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:f.id,status:f.status==='published'?'draft':'published'})});const d=await r.json();if(!r.ok||!d.success){alert(d.error||'Imeshindikana.');return;}loadShortFilmsAdmin();});card.appendChild(status);
+   const del=document.createElement('button');del.type='button';del.textContent='FUTA';del.style.background='#b91c1c';del.addEventListener('click',async()=>{if(!confirm('Futa short film hii?'))return;const r=await fetch('/api/films/shorts/admin/delete',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:f.id})});const d=await r.json();if(!r.ok||!d.success){alert(d.error||'Imeshindikana.');return;}loadShortFilmsAdmin();});card.appendChild(del);list.appendChild(card);
+  });
+ }catch(e){list.textContent=e.message||'Hitilafu.';}
+}
+const shortForm=document.getElementById('shortFilmForm');
+if(shortForm){shortForm.addEventListener('submit',async e=>{e.preventDefault();const msg=document.getElementById('shortFilmMessage'),btn=document.getElementById('saveShortFilm');btn.disabled=true;msg.textContent='Inahifadhi...';
+ try{const payload={id:Number(document.getElementById('shortFilmId').value||0)||undefined,title:document.getElementById('shortFilmTitle').value.trim(),category:document.getElementById('shortFilmCategory').value,description:document.getElementById('shortFilmDescription').value.trim(),cover_url:document.getElementById('shortFilmCover').value.trim(),video_id:document.getElementById('shortFilmVideo').value.trim()};const r=await fetch('/api/films/shorts/admin/save',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok||!d.success)throw new Error(d.error||'Imeshindikana kuhifadhi.');shortForm.reset();document.getElementById('shortFilmId').value='';btn.textContent='HIFADHI SHORT FILM';document.getElementById('cancelShortFilmEdit').hidden=true;msg.textContent='Imehifadhiwa kama Draft. Bonyeza CHAPISHA kwenye orodha.';await loadShortFilmsAdmin();}catch(err){msg.textContent=err.message||'Hitilafu.';}finally{btn.disabled=false;}});
+ document.getElementById('cancelShortFilmEdit').addEventListener('click',()=>{shortForm.reset();document.getElementById('shortFilmId').value='';btn.textContent='HIFADHI SHORT FILM';document.getElementById('cancelShortFilmEdit').hidden=true;});document.getElementById('refreshShortFilms').addEventListener('click',loadShortFilmsAdmin);}
 
   checkSession();
 </script>
