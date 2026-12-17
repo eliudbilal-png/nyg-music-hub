@@ -164,7 +164,11 @@ footer strong{color:#fff}
  const params=new URLSearchParams(location.search);
  const filmId=params.get('id');
  const filmCategories=document.getElementById('filmCategories');
- if(filmId&&filmCategories)filmCategories.hidden=true;
+ const paidInside=document.getElementById('paidFilmsInside');
+ if(filmId){
+  if(filmCategories)filmCategories.hidden=true;
+  if(paidInside)paidInside.hidden=false;
+ }
  const streamFrame=id=>'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/'+encodeURIComponent(id)+'/iframe';
  const streamThumb=id=>'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/'+encodeURIComponent(id)+'/thumbnails/thumbnail.jpg';
  const formatPrice=value=>'TSh '+Number(value).toLocaleString('en-US');
