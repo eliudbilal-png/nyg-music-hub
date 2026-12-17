@@ -471,7 +471,7 @@
     dashboard.hidden = !authenticated;
     code.value = '';
     message.textContent = '';
-    if (authenticated) { loadPuzzleSettings(); loadFilmsAdminList(); loadFilmOrdersAdminList(); }
+    if (authenticated) { loadPuzzleSettings(); loadFilmsAdminList(); loadFilmOrdersAdminList(); loadShortFilmsAdmin(); }
   }
 
   async function loadPuzzleSettings() {
