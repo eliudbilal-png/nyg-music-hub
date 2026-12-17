@@ -32,6 +32,22 @@ footer{text-align:center;background:#050b14;padding:25px 15px;color:#9eacbc;font
 footer strong{color:#fff}
 @media(max-width:600px){header{padding:15px}.hero{min-height:300px}.hero p{font-size:14px}}
 </style>
+<style>
+/* Corrective overrides: these must come after every older film-card rule */
+.film-card{display:grid!important;grid-template-columns:150px minmax(0,1fr)!important;align-items:stretch;min-height:0!important}
+.film-card img{display:block;width:100%!important;height:100%!important;min-height:0!important;aspect-ratio:16/9!important;object-fit:contain!important;object-position:center;background:#081321}
+.film-info{padding:10px 12px!important;min-width:0}
+.film-info h3{font-size:17px!important;line-height:1.2;margin:0 0 7px!important}
+.film-info .order-link{margin:4px 0 0!important;padding:9px 7px!important;font-size:13px}
+@media(max-width:420px){.film-card{grid-template-columns:138px minmax(0,1fr)!important}}
+@media(max-width:360px){.film-card{grid-template-columns:120px minmax(0,1fr)!important}.film-info h3{font-size:15px!important}}
+body:has(#paidFilmsInside:not([hidden])) .hero{display:none!important}
+body:has(#paidFilmsInside:not([hidden])) main{padding-top:10px!important;padding-bottom:24px!important}
+body:has(#paidFilmsInside:not([hidden])) #paidFilmsInside{min-height:0}
+body:has(#paidFilmsInside:not([hidden])) #paidFilmsInside>.short-films-back{margin:0 0 12px!important;padding:10px!important}
+body:has(#paidFilmsInside:not([hidden])) #paidFilmsInside>.section-title{font-size:21px!important;line-height:1.2;margin:8px 0 4px!important}
+body:has(#paidFilmsInside:not([hidden])) #paidFilmsInside>.section-sub{font-size:13px;margin:0 0 12px!important}
+</style>
 </head>
 <body>
 <header>
