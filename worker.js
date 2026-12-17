@@ -4689,7 +4689,7 @@ if (path === '/api/testimonies/admin/delete-comment' &&
         const description = String(film.description || 'Tazama filamu fupi ya bure kupitia NYG FILM.');
         const imageUrl = new URL(String(film.cover_url), request.url).href;
         if (new URL(imageUrl).protocol !== 'https:') return assetResponse;
-        const shareUrl = 'https://nygmusichub.com/nyg-film.html?short=' + encodeURIComponent(shortId);
+        const shareUrl = new URL('/nyg-film.html?short=' + encodeURIComponent(shortId), request.url).href;
         const tags = {
           'og:title': title + ' | NYG SHORT FILMS',
           'og:description': description,
