@@ -53,7 +53,10 @@ footer strong{color:#fff}
   <div id="filmCatalog" class="catalog">
     <div class="empty"><div class="empty-mark">🎬</div><h3>TUNAPAKIA FILAMU...</h3><p>Tafadhali subiri kidogo.</p></div>
   </div>
-  <section class="short-films-section">
+  <section class="short-films-section" id="short-films">
+    <a class="short-films-banner-link" href="#shortFilmCatalog" aria-label="Ingia kwenye NYG Short Films za bure">
+      <img class="short-films-banner" src="/nyg-short-films-banner.png" alt="NYG Short Films — filamu fupi za bure" loading="lazy">
+    </a>
     <h2 class="section-title">NYG SHORT FILMS — FREE</h2>
     <p class="section-sub">Comedy na Serious/Drama. Filamu hizi zote ni bure kabisa.</p>
     <div id="shortFilmCatalog" class="catalog"><div class="empty"><div class="empty-mark">🎞️</div><h3>TUNAPAKIA SHORT FILMS...</h3><p>Tafadhali subiri kidogo.</p></div></div>
@@ -107,6 +110,9 @@ footer strong{color:#fff}
 .film-order-form input{width:100%;padding:12px;border:1px solid #54799f;border-radius:8px;background:#07111f;color:#fff;font-size:16px}
 .film-order-form button{width:100%;border:0;cursor:pointer;font-size:15px}
 .order-status{color:#c4d2e1;margin-top:8px}
+.short-films-banner-link{display:block;max-width:100%;margin:0 auto 26px;border:1px solid #315a80;border-radius:14px;overflow:hidden;background:#07111f;box-shadow:0 10px 28px #0005}
+.short-films-banner{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;transition:transform .2s}
+.short-films-banner-link:active .short-films-banner{transform:scale(1.01)}
 .short-films-section{margin-top:58px;padding-top:34px;border-top:1px solid #294765}
 .short-film-card{overflow:hidden;background:#10233d;border:1px solid #25486d;border-radius:14px}
 .short-film-card img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#081321}
