@@ -219,6 +219,22 @@ footer strong{color:#fff}
    root.innerHTML='<div class="empty"><div class="empty-mark">🎬</div><h3>FILAMU ZINAANDAALIWA</h3><p>Filamu mpya zitaonekana hapa mara tu zitakapochapishwa.</p></div>';
   }else showCatalog(films);
  }catch(error){root.innerHTML='<div class="empty"><h3>FILAMU HAZIJAPATIKANA</h3><p>'+escapeHtml(error.message)+'</p></div>';}
+
+ if(!filmId){
+  const shortRoot=document.getElementById('shortFilmCatalog');
+  try{
+   const response=await fetch('/api/films/shorts',{cache:'no-store'}),data=await response.json();
+   if(!response.ok)throw new Error(data.error||'Imeshindikana kupakia short films.');
+   const shorts=Array.isArray(data.films)?data.films:[];
+   if(!shorts.length)shortRoot.innerHTML='<div class="empty"><div class="empty-mark">🎞️</div><h3>SHORT FILMS ZINAANDAALIWA</h3><p>Filamu fupi za bure zitaonekana hapa hivi karibuni.</p></div>';
+   else{
+    shortRoot.innerHTML=shorts.map(s=>'<article class="short-film-card"><img src="'+escapeHtml(s.cover_url)+'" alt="'+escapeHtml(s.title)+'" loading="lazy"><div class="short-film-info"><span class="short-film-category">'+(s.category==='comedy'?'COMEDY':'SERIOUS / DRAMA')+'</span><h3>'+escapeHtml(s.title)+'</h3><p>'+escapeHtml(s.description||'')+'</p><button class="short-film-play" type="button" data-video="'+escapeHtml(s.video_id)+'" data-title="'+escapeHtml(s.title)+'">▶ TAZAMA BURE</button></div></article>').join('');
+    const player=document.createElement('div');player.className='free-player';player.innerHTML='<div class="free-player-panel"><button class="free-player-close" type="button">FUNGA ✕</button><h3 class="free-player-title"></h3><iframe class="free-player-frame" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowfullscreen></iframe></div>';document.body.appendChild(player);
+    const close=()=>{player.classList.remove('open');player.querySelector('iframe').src='';};player.querySelector('.free-player-close').addEventListener('click',close);player.addEventListener('click',e=>{if(e.target===player)close();});
+    shortRoot.querySelectorAll('.short-film-play').forEach(btn=>btn.addEventListener('click',()=>{player.querySelector('.free-player-title').textContent=btn.dataset.title;player.querySelector('iframe').src=streamFrame(btn.dataset.video)+'?autoplay=true';player.classList.add('open');}));
+   }
+  }catch(error){shortRoot.innerHTML='<div class="empty"><h3>SHORT FILMS HAZIJAPATIKANA</h3><p>'+escapeHtml(error.message)+'</p></div>';}
+ }
 })();
 </script>
 <footer>
