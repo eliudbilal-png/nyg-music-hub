@@ -56,12 +56,6 @@ footer strong{color:#fff}
         <img class="short-films-banner" src="/nyg-paid-films-banner.png" alt="NYG FILMS — Series za kulipia" loading="lazy">
       </button>
       <button class="short-films-open-cta paid-films-open-cta" id="openPaidFilms" type="button" aria-expanded="false" aria-controls="paidFilmsInside">▶ FUNGUA FILAMU ZA KULIPIA</button>
-      <div id="paidFilmsInside" hidden>
-        <button class="short-films-back" id="closePaidFilms" type="button">← RUDI KWENYE MAKUNDI YA FILAMU</button>
-        <div id="filmCatalog" class="catalog">
-          <div class="empty"><div class="empty-mark">🎬</div><h3>TUNAPAKIA FILAMU...</h3><p>Tafadhali subiri kidogo.</p></div>
-        </div>
-      </div>
     </section>
     <section class="short-films-section" id="short-films">
       <h2 class="section-title">FILAMU ZA BURE</h2>
@@ -70,12 +64,20 @@ footer strong{color:#fff}
         <img class="short-films-banner" src="/nyg-short-films-banner.png" alt="NYG Short Films — filamu fupi za bure" loading="lazy">
       </button>
       <button class="short-films-open-cta" id="openShortFilms" type="button" aria-expanded="false" aria-controls="shortFilmsInside">▶ FUNGUA FILAMU ZA BURE</button>
-      <div id="shortFilmsInside" hidden>
-        <button class="short-films-back" id="closeShortFilms" type="button">← RUDI KWENYE MAKUNDI YA FILAMU</button>
-        <div id="shortFilmCatalog" class="catalog"><div class="empty"><div class="empty-mark">🎞️</div><h3>TUNAPAKIA SHORT FILMS...</h3><p>Tafadhali subiri kidogo.</p></div></div>
-      </div>
     </section>
   </div>
+  <section id="paidFilmsInside" class="film-folder-page" hidden>
+    <button class="short-films-back" id="closePaidFilms" type="button">← RUDI KWENYE MAKUNDI YA FILAMU</button>
+    <h2 class="section-title">NYG FILMS — SERIES ZA KULIPIA</h2>
+    <p class="section-sub">Chagua filamu unayotaka kufungua.</p>
+    <div id="filmCatalog" class="catalog"><div class="empty"><div class="empty-mark">🎬</div><h3>TUNAPAKIA FILAMU...</h3><p>Tafadhali subiri kidogo.</p></div></div>
+  </section>
+  <section id="shortFilmsInside" class="film-folder-page" hidden>
+    <button class="short-films-back" id="closeShortFilms" type="button">← RUDI KWENYE MAKUNDI YA FILAMU</button>
+    <h2 class="section-title">NYG SHORT FILMS — FREE</h2>
+    <p class="section-sub">Chagua filamu fupi ya bure unayotaka kutazama.</p>
+    <div id="shortFilmCatalog" class="catalog"><div class="empty"><div class="empty-mark">🎞️</div><h3>TUNAPAKIA SHORT FILMS...</h3><p>Tafadhali subiri kidogo.</p></div></div>
+  </section>
 </main>
 <style>
 .catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px}
@@ -135,6 +137,11 @@ footer strong{color:#fff}
 .paid-films-open-cta{background:#a71924}
 .paid-films-open-cta:active{background:#86131d}
 #filmCategories[hidden]{display:none}
+[hidden]{display:none!important}
+.film-folder-page{min-height:45vh}
+.film-folder-page>.short-films-back{display:block;width:100%;margin:0 0 28px}
+.film-folder-page>.section-title{margin-bottom:8px}
+
 #shortFilmsInside[hidden]{display:none}
 .short-films-banner{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;transition:transform .2s}
 .short-films-banner-link:active .short-films-banner{transform:scale(1.01)}
@@ -256,13 +263,15 @@ footer strong{color:#fff}
   const openPaidButtons=[document.getElementById('openPaidFilms'),document.getElementById('openPaidFilmsBanner')];
   const closePaid=document.getElementById('closePaidFilms');
   const openPaidFolder=()=>{
+   filmCategories.hidden=true;
    paidInside.hidden=false;
    openPaidButtons.forEach(button=>button.setAttribute('aria-expanded','true'));
-   paidInside.scrollIntoView({behavior:'smooth',block:'start'});
+   window.scrollTo({top:0,behavior:'smooth'});
   };
   openPaidButtons.forEach(button=>button.addEventListener('click',openPaidFolder));
   closePaid.addEventListener('click',()=>{
    paidInside.hidden=true;
+   filmCategories.hidden=false;
    openPaidButtons.forEach(button=>button.setAttribute('aria-expanded','false'));
    document.getElementById('paid-films').scrollIntoView({behavior:'smooth',block:'start'});
   });
@@ -271,13 +280,15 @@ footer strong{color:#fff}
   const openShortButtons=[document.getElementById('openShortFilms'),document.getElementById('openShortFilmsBanner')];
   const closeShort=document.getElementById('closeShortFilms');
   const openShortFolder=()=>{
+   filmCategories.hidden=true;
    shortInside.hidden=false;
    openShortButtons.forEach(button=>button.setAttribute('aria-expanded','true'));
-   shortInside.scrollIntoView({behavior:'smooth',block:'start'});
+   window.scrollTo({top:0,behavior:'smooth'});
   };
   openShortButtons.forEach(button=>button.addEventListener('click',openShortFolder));
   closeShort.addEventListener('click',()=>{
    shortInside.hidden=true;
+   filmCategories.hidden=false;
    openShortButtons.forEach(button=>button.setAttribute('aria-expanded','false'));
    document.getElementById('short-films').scrollIntoView({behavior:'smooth',block:'start'});
   });
