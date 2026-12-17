@@ -4675,6 +4675,58 @@ if (path === '/api/testimonies/admin/delete-comment' &&
     }
 
 
+    // NYG SHORT FILMS — SOCIAL SHARING: server-rendered Open Graph metadata
+    if (path === '/nyg-film.html' && url.searchParams.has('short')) {
+      const assetResponse = await env.ASSETS.fetch(new Request(new URL('/nyg-film.html', request.url), request));
+      const shortId = Number(url.searchParams.get('short'));
+      if (!assetResponse.ok || !env.DB || !Number.isSafeInteger(shortId) || shortId < 1) return assetResponse;
+      try {
+        const film = await env.DB.prepare(
+          "SELECT id,title,description,cover_url,category FROM nyg_film_short_films WHERE id=? AND status='published'"
+        ).bind(shortId).first();
+        if (!film) return assetResponse;
+        const title = String(film.title || 'NYG SHORT FILM');
+        const description = String(film.description || 'Tazama filamu fupi ya bure kupitia NYG FILM.');
+        const imageUrl = new URL(String(film.cover_url), request.url).href;
+        if (new URL(imageUrl).protocol !== 'https:') return assetResponse;
+        const shareUrl = 'https://nygmusichub.com/nyg-film.html?short=' + encodeURIComponent(shortId);
+        const tags = {
+          'og:title': title + ' | NYG SHORT FILMS',
+          'og:description': description,
+          'og:image': imageUrl,
+          'og:image:secure_url': imageUrl,
+          'og:image:alt': title,
+          'og:type': 'video.other',
+          'og:url': shareUrl,
+          'twitter:card': 'summary_large_image',
+          'twitter:title': title + ' | NYG SHORT FILMS',
+          'twitter:description': description,
+          'twitter:image': imageUrl
+        };
+        const escapeHtml = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        const rewriter = new HTMLRewriter();
+        rewriter.on('meta[property^="og:"]', { element(element) { element.remove(); } });
+        rewriter.on('meta[name^="twitter:"]', { element(element) { element.remove(); } });
+        rewriter.on('title', { element(element) { element.setInnerContent(title + ' | NYG SHORT FILMS'); } });
+        rewriter.on('head', {
+          element(element) {
+            const meta = Object.entries(tags).map(([key, value]) => {
+              const attribute = key.startsWith('twitter:') ? 'name' : 'property';
+              return '<meta ' + attribute + '="' + key + '" content="' + escapeHtml(value) + '">';
+            }).join('\n');
+            element.append(meta, { html: true });
+          }
+        });
+        const response = rewriter.transform(assetResponse);
+        const headers = new Headers(response.headers);
+        headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
+        return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+      } catch (error) {
+        console.error('NYG short film social metadata error:', error);
+        return assetResponse;
+      }
+    }
+
     // NYG FILM - SOCIAL SHARING: server-rendered metadata for WhatsApp previews
     if (path === '/nyg-film.html' && url.searchParams.has('id') && url.searchParams.has('clip')) {
       const assetResponse = await env.ASSETS.fetch(new Request(new URL('/nyg-film.html', request.url), request));
