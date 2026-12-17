@@ -2519,7 +2519,7 @@ if (path.startsWith('/api/testimonies/audio/') &&
 
     if (path.startsWith('/api/')) {
       // NYG FILM public catalog is intentionally public; only admin APIs require a session.
-      const isPublicFilmCatalog = path === '/api/films/public' && method === 'GET';
+      const isPublicFilmCatalog = ['/api/films/public','/api/films/shorts'].includes(path) && method === 'GET';
       const isCustomerFilmPlayback = path === '/api/films/watch' && method === 'GET';
       const isPublicFilmDevice = ['/api/films/device/register','/api/films/device/challenge'].includes(path) && method === 'POST';
       if (!isPublicFilmCatalog && !isCustomerFilmPlayback && !isPublicFilmDevice && !await sessionValid(request, env)) {
@@ -3093,6 +3093,84 @@ if (path === '/api/quiz/admin/bank-summary' && method === 'GET') {
         console.error('NYG FILM public catalog error:', error);
         return reply({ error: 'Imeshindikana kupakia filamu kwa sasa.' }, 500);
       }
+    }
+
+
+
+    // NYG SHORT FILMS — FREE PUBLIC CATALOG
+    if (path === '/api/films/shorts' && method === 'GET') {
+      if (!env.DB) return reply({ success: true, films: [] });
+      try {
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_short_films (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          title TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          cover_url TEXT NOT NULL,
+          video_id TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT 'serious',
+          status TEXT NOT NULL DEFAULT 'draft',
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )`).run();
+        const rows = await env.DB.prepare("SELECT id,title,description,cover_url,video_id,category FROM nyg_film_short_films WHERE status='published' ORDER BY id DESC LIMIT 100").all();
+        return reply({ success: true, films: rows.results || [] });
+      } catch (error) {
+        console.error('NYG short films public catalog:', error);
+        return reply({ error: 'Imeshindikana kupakia NYG Short Films.' }, 500);
+      }
+    }
+
+    // NYG SHORT FILMS — CENTRAL ADMIN CRUD
+    const shortFilmAdminPaths = ['/api/films/shorts/admin/list','/api/films/shorts/admin/save','/api/films/shorts/admin/status','/api/films/shorts/admin/delete'];
+    if (shortFilmAdminPaths.includes(path)) {
+      if (!(await sessionValid(request, env))) return reply({ error: 'Tafadhali ingia kama admin.' }, 401);
+      if (!env.DB) return reply({ error: 'Database haijaunganishwa.' }, 503);
+      try {
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS nyg_film_short_films (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          title TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          cover_url TEXT NOT NULL,
+          video_id TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT 'serious',
+          status TEXT NOT NULL DEFAULT 'draft',
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )`).run();
+        if (path.endsWith('/list') && method === 'GET') {
+          const rows = await env.DB.prepare('SELECT id,title,description,cover_url,video_id,category,status,created_at FROM nyg_film_short_films ORDER BY id DESC LIMIT 300').all();
+          return reply({ success: true, films: rows.results || [] });
+        }
+        const body = await request.json().catch(() => null);
+        if (!body) return reply({ error: 'Taarifa hazijasomeka.' }, 400);
+        if (path.endsWith('/save') && method === 'POST') {
+          const id = Number(body.id || 0), title = String(body.title || '').trim(), description = String(body.description || '').trim();
+          const cover = String(body.cover_url || '').trim(), video = String(body.video_id || '').trim(), category = String(body.category || 'serious');
+          let validCover = false; try { validCover = new URL(cover).protocol === 'https:'; } catch {}
+          if (title.length < 2 || title.length > 160 || description.length > 2000 || !validCover || !/^[a-f0-9]{32}$/i.test(video) || !['comedy','serious'].includes(category)) return reply({ error: 'Kagua jina, maelezo, cover ya HTTPS, Stream Video ID na aina ya filamu.' }, 400);
+          if (id) {
+            const result = await env.DB.prepare("UPDATE nyg_film_short_films SET title=?,description=?,cover_url=?,video_id=?,category=?,updated_at=datetime('now') WHERE id=?").bind(title,description,cover,video,category,id).run();
+            if (!result.meta.changes) return reply({ error: 'Short film haijapatikana.' }, 404);
+          } else {
+            await env.DB.prepare('INSERT INTO nyg_film_short_films(title,description,cover_url,video_id,category) VALUES(?,?,?,?,?)').bind(title,description,cover,video,category).run();
+          }
+          return reply({ success: true });
+        }
+        if (path.endsWith('/status') && method === 'POST') {
+          const id=Number(body.id), status=String(body.status||'');
+          if (!Number.isSafeInteger(id)||id<1||!['draft','published'].includes(status)) return reply({error:'Hali ya filamu si sahihi.'},400);
+          const result=await env.DB.prepare("UPDATE nyg_film_short_films SET status=?,updated_at=datetime('now') WHERE id=?").bind(status,id).run();
+          if(!result.meta.changes)return reply({error:'Short film haijapatikana.'},404);
+          return reply({success:true});
+        }
+        if (path.endsWith('/delete') && method === 'POST') {
+          const id=Number(body.id); if(!Number.isSafeInteger(id)||id<1)return reply({error:'Namba si sahihi.'},400);
+          const result=await env.DB.prepare('DELETE FROM nyg_film_short_films WHERE id=?').bind(id).run();
+          if(!result.meta.changes)return reply({error:'Short film haijapatikana.'},404);
+          return reply({success:true});
+        }
+        return reply({error:'Njia haijaruhusiwa.'},405);
+      } catch (error) { console.error('NYG short films admin:',error); return reply({error:'Hitilafu kwenye NYG Short Films.'},500); }
     }
 
     // NYG FILM - ADMIN API
