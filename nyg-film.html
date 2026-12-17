@@ -395,6 +395,7 @@ main{padding:22px 14px 42px}
    openShortButtons.forEach(button=>button.setAttribute('aria-expanded','false'));
    document.getElementById('short-films').scrollIntoView({behavior:'smooth',block:'start'});
   });
+  if(params.has('short'))openShortFolder();
   try{
    const response=await fetch('/api/films/shorts',{cache:'no-store'}),data=await response.json();
    if(!response.ok)throw new Error(data.error||'Imeshindikana kupakia short films.');
