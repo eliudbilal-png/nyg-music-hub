@@ -247,6 +247,9 @@ main{padding:22px 14px 42px}
 .short-film-info p{font-size:13px;color:#bdcad8;margin-top:7px}
 .short-film-category{font-size:11px;font-weight:800;color:#7ee3a7;letter-spacing:1px}
 .short-film-play{width:100%;margin-top:12px;padding:12px;border:0;border-radius:8px;background:#138044;color:#fff;font-weight:bold;cursor:pointer}
+.short-film-share{width:100%;margin-top:8px;padding:11px;border:1px solid #5687b6;border-radius:8px;background:#0b1d33;color:#fff;font-weight:800;cursor:pointer}
+.short-film-highlight{outline:3px solid #38bdf8;outline-offset:3px}
+
 .free-player{position:fixed;inset:0;z-index:10002;background:#000e;display:none;align-items:center;justify-content:center;padding:16px}
 .free-player.open{display:flex}.free-player-panel{width:min(100%,850px);background:#10233d;padding:14px;border-radius:12px}
 .free-player-frame{width:100%;aspect-ratio:16/9;border:0;background:#000}.free-player-close{display:block;margin:0 0 10px auto;background:#b91c1c;color:#fff;border:0;border-radius:7px;padding:9px 14px;font-weight:bold}
@@ -398,8 +401,17 @@ main{padding:22px 14px 42px}
    const shorts=Array.isArray(data.films)?data.films:[];
    if(!shorts.length)shortRoot.innerHTML='<div class="empty"><div class="empty-mark">🎞️</div><h3>SHORT FILMS ZINAANDAALIWA</h3><p>Filamu fupi za bure zitaonekana hapa hivi karibuni.</p></div>';
    else{
-    shortRoot.innerHTML=shorts.map(s=>'<article class="short-film-card"><img src="'+escapeHtml(s.cover_url)+'" alt="'+escapeHtml(s.title)+'" loading="lazy"><div class="short-film-info"><span class="short-film-category">'+(s.category==='comedy'?'COMEDY':'SERIOUS / DRAMA')+'</span><h3>'+escapeHtml(s.title)+'</h3><p>'+escapeHtml(s.description||'')+'</p><button class="short-film-play" type="button" data-video="'+escapeHtml(s.video_id)+'" data-title="'+escapeHtml(s.title)+'">▶ TAZAMA BURE</button></div></article>').join('');
-    const player=document.createElement('div');player.className='free-player';player.innerHTML='<div class="free-player-panel"><button class="free-player-close" type="button">FUNGA ✕</button><h3 class="free-player-title"></h3><iframe class="free-player-frame" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowfullscreen></iframe></div>';document.body.appendChild(player);
+    const requestedShortId=Number(params.get('short')||0);
+   shortRoot.innerHTML=shorts.map(s=>'<article class="short-film-card" id="short-film-'+Number(s.id)+'"><img src="'+escapeHtml(s.cover_url)+'" alt="'+escapeHtml(s.title)+'" loading="lazy"><div class="short-film-info"><span class="short-film-category">'+(s.category==='comedy'?'COMEDY':'SERIOUS / DRAMA')+'</span><h3>'+escapeHtml(s.title)+'</h3><p>'+escapeHtml(s.description||'')+'</p><button class="short-film-play" type="button" data-video="'+escapeHtml(s.video_id)+'" data-title="'+escapeHtml(s.title)+'">▶ TAZAMA BURE</button><button class="short-film-share" type="button" data-id="'+Number(s.id)+'" data-title="'+escapeHtml(s.title)+'" data-cover="'+escapeHtml(s.cover_url)+'" data-description="'+escapeHtml(s.description||'')+'">↗ SHARE FILAMU</button></div></article>').join('');
+   if(requestedShortId){const target=document.getElementById('short-film-'+requestedShortId);if(target){target.classList.add('short-film-highlight');setTimeout(()=>target.scrollIntoView({behavior:'smooth',block:'start'}),250);}}
+   shortRoot.querySelectorAll('.short-film-share').forEach(button=>button.addEventListener('click',async()=>{
+    const shareUrl=new URL('/nyg-film.html?short='+encodeURIComponent(button.dataset.id),location.origin).href;
+    const shareTitle=button.dataset.title+' | NYG SHORT FILMS';
+    const shareText=(button.dataset.description?button.dataset.description+' ':'')+'Tazama filamu hii bure kwenye NYG FILM: '+shareUrl;
+    if(navigator.share){try{await navigator.share({title:shareTitle,text:shareText,url:shareUrl});return;}catch(error){if(error.name==='AbortError')return;}}
+    window.open('https://wa.me/?text='+encodeURIComponent(shareText),'_blank','noopener');
+   }));
+   const player=document.createElement('div');player.className='free-player';player.innerHTML='<div class="free-player-panel"><button class="free-player-close" type="button">FUNGA ✕</button><h3 class="free-player-title"></h3><iframe class="free-player-frame" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowfullscreen></iframe></div>';document.body.appendChild(player);
     const close=()=>{player.classList.remove('open');player.querySelector('iframe').src='';};player.querySelector('.free-player-close').addEventListener('click',close);player.addEventListener('click',e=>{if(e.target===player)close();});
     shortRoot.querySelectorAll('.short-film-play').forEach(btn=>btn.addEventListener('click',()=>{player.querySelector('.free-player-title').textContent=btn.dataset.title;player.querySelector('iframe').src=streamFrame(btn.dataset.video)+'?autoplay=true';player.classList.add('open');}));
    }
