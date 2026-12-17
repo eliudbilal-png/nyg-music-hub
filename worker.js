@@ -4732,7 +4732,7 @@ if (path === '/api/testimonies/admin/delete-comment' &&
             const meta = Object.entries(tags).map(([key, value]) => {
               const attribute = key.startsWith('twitter:') ? 'name' : 'property';
               return '<meta ' + attribute + '="' + key + '" content="' + escapeHtml(value) + '">';
-            }).join('\\n');
+            }).join('\n');
             element.append(meta, { html: true });
           }
         });
