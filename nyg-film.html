@@ -48,6 +48,44 @@ body:has(#paidFilmsInside:not([hidden])) #paidFilmsInside>.short-films-back{marg
 body:has(#paidFilmsInside:not([hidden])) #paidFilmsInside>.section-title{font-size:21px!important;line-height:1.2;margin:8px 0 4px!important}
 body:has(#paidFilmsInside:not([hidden])) #paidFilmsInside>.section-sub{font-size:13px;margin:0 0 12px!important}
 </style>
+<style>
+/* Responsive layout: 70% width on desktop, full width on phones */
+@media(min-width:900px){
+  body>header,body>.hero,body>main,body>footer{width:70%;margin-left:auto;margin-right:auto}
+  body>header{padding:14px 22px}
+  body>.hero{min-height:170px;padding:22px 24px}
+  body>main{max-width:none;padding:18px 22px 28px}
+  body>footer{padding:16px}
+  .short-films-banner-link{max-width:100%}
+}
+/* Compact landing page: show both paid and free folders together */
+#filmCategories{display:grid;grid-template-columns:1fr;gap:16px}
+#filmCategories .paid-films-section,
+#filmCategories .short-films-section{margin:0;padding:0 0 16px;border:0;border-bottom:1px solid #294765}
+#filmCategories .section-title{font-size:20px;line-height:1.2;margin:0 0 4px}
+#filmCategories .section-sub{font-size:12px;line-height:1.4;margin:0 0 10px}
+#filmCategories .short-films-banner-link{max-width:100%;border-radius:10px;box-shadow:none}
+#filmCategories .short-films-banner{aspect-ratio:16/7;object-fit:cover}
+#filmCategories .short-films-open-cta{margin:9px auto 0;padding:11px 12px;font-size:14px}
+.hero{min-height:170px!important;padding:22px 16px!important}
+.hero .kicker{margin-bottom:7px}
+.hero h1{font-size:clamp(32px,6vw,48px);margin-bottom:8px}
+.hero .rule{margin-bottom:10px}
+.hero p{font-size:14px;margin-bottom:0}
+main{padding:16px 14px 28px!important}
+.paid-films-section{margin-bottom:0!important;padding-bottom:16px!important}
+.short-films-section{margin-top:0!important;padding-top:0!important}
+@media(max-width:600px){
+  #filmCategories{gap:14px}
+  #filmCategories .short-films-banner{aspect-ratio:16/8;object-fit:cover}
+  .hero{min-height:150px!important;padding:18px 14px!important}
+  main{padding-top:12px!important;padding-bottom:24px!important}
+}
+@media(min-width:900px){
+  body:has(#paidFilmsInside:not([hidden])) main{width:70%;padding:12px 22px 24px!important}
+  body:has(#paidFilmsInside:not([hidden])) #paidFilmsInside{width:100%}
+}
+</style>
 </head>
 <body>
 <header>
