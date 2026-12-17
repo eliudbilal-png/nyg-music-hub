@@ -4682,22 +4682,41 @@ if (path === '/api/testimonies/admin/delete-comment' &&
       if (!assetResponse.ok || !env.DB || !Number.isSafeInteger(shortId) || shortId < 1) return assetResponse;
       try {
         const film = await env.DB.prepare(
-          "SELECT id,title,description,cover_url,category FROM nyg_film_short_films WHERE id=? AND status='published'"
+          "SELECT id,title,description,cover_url,video_id,category FROM nyg_film_short_films WHERE id=? AND status='published'"
         ).bind(shortId).first();
         if (!film) return assetResponse;
-        const title = String(film.title || 'NYG SHORT FILM');
-        const description = String(film.description || 'Tazama filamu fupi ya bure kupitia NYG FILM.');
-        const imageUrl = new URL(String(film.cover_url), request.url).href;
-        if (new URL(imageUrl).protocol !== 'https:') return assetResponse;
-        const shareUrl = new URL('/nyg-film.html?short=' + encodeURIComponent(shortId), request.url).href;
+
+        const title = String(film.title || 'NYG SHORT FILM').trim();
+        const description = String(film.description || 'Tazama filamu fupi ya bure kupitia NYG FILM.').trim();
+        const streamThumbnail = film.video_id
+          ? 'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/' +
+            encodeURIComponent(String(film.video_id)) + '/thumbnails/thumbnail.jpg'
+          : '';
+        let imageUrl = '';
+        try {
+          const candidate = new URL(String(film.cover_url || ''), 'https://nygmusichub.com');
+          if (candidate.protocol === 'https:') imageUrl = candidate.href;
+        } catch {}
+        if (!imageUrl) imageUrl = streamThumbnail;
+        if (!imageUrl) return assetResponse;
+
+        // Keep a version query in the canonical share URL so messaging apps
+        // fetch fresh Open Graph data after a thumbnail/metadata correction.
+        const shareUrl = new URL('/nyg-film.html?short=' + encodeURIComponent(shortId), request.url);
+        shareUrl.searchParams.set('share', '2');
         const tags = {
+          'og:site_name': 'NYG FILM',
+          'og:locale': 'sw_TZ',
           'og:title': title + ' | NYG SHORT FILMS',
           'og:description': description,
           'og:image': imageUrl,
           'og:image:secure_url': imageUrl,
+          'og:image:type': 'image/jpeg',
+          'og:image:width': '1280',
+          'og:image:height': '720',
           'og:image:alt': title,
-          'og:type': 'video.other',
-          'og:url': shareUrl,
+          'og:type': 'website',
+          'og:url': shareUrl.href,
           'twitter:card': 'summary_large_image',
           'twitter:title': title + ' | NYG SHORT FILMS',
           'twitter:description': description,
@@ -4713,13 +4732,14 @@ if (path === '/api/testimonies/admin/delete-comment' &&
             const meta = Object.entries(tags).map(([key, value]) => {
               const attribute = key.startsWith('twitter:') ? 'name' : 'property';
               return '<meta ' + attribute + '="' + key + '" content="' + escapeHtml(value) + '">';
-            }).join('\n');
+            }).join('\\n');
             element.append(meta, { html: true });
           }
         });
         const response = rewriter.transform(assetResponse);
         const headers = new Headers(response.headers);
         headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
+        headers.set('X-Content-Type-Options', 'nosniff');
         return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
       } catch (error) {
         console.error('NYG short film social metadata error:', error);
