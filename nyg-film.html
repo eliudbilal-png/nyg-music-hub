@@ -54,12 +54,14 @@ footer strong{color:#fff}
     <div class="empty"><div class="empty-mark">🎬</div><h3>TUNAPAKIA FILAMU...</h3><p>Tafadhali subiri kidogo.</p></div>
   </div>
   <section class="short-films-section" id="short-films">
-    <button class="short-films-banner-link" id="openShortFilms" type="button" aria-label="Fungua NYG Short Films za bure" aria-expanded="false" aria-controls="shortFilmsInside">
+    <button class="short-films-banner-link" id="openShortFilmsBanner" type="button" aria-label="Fungua NYG Short Films za bure" aria-expanded="false" aria-controls="shortFilmsInside">
       <img class="short-films-banner" src="/nyg-short-films-banner.png" alt="NYG Short Films — filamu fupi za bure" loading="lazy">
     </button>
+    <h2 class="section-title">NYG SHORT FILMS — FREE</h2>
+    <p class="section-sub">Comedy na Serious/Drama. Filamu hizi zote ni bure kabisa.</p>
+    <button class="short-films-open-cta" id="openShortFilms" type="button" aria-expanded="false" aria-controls="shortFilmsInside">▶ FUNGUA SHORT FILMS KUTAZAMA FREE</button>
     <div id="shortFilmsInside" hidden>
       <button class="short-films-back" id="closeShortFilms" type="button">← RUDI KWENYE FILAMU ZOTE</button>
-      <h2 class="section-title">NYG SHORT FILMS — FREE</h2>
       <div id="shortFilmCatalog" class="catalog"><div class="empty"><div class="empty-mark">🎞️</div><h3>TUNAPAKIA SHORT FILMS...</h3><p>Tafadhali subiri kidogo.</p></div></div>
     </div>
   </section>
@@ -115,6 +117,9 @@ footer strong{color:#fff}
 .short-films-banner-link{display:block;width:100%;max-width:100%;margin:0 auto;border:1px solid #315a80;border-radius:14px;overflow:hidden;background:#07111f;box-shadow:0 10px 28px #0005;padding:0;cursor:pointer}
 .short-films-banner-link:focus-visible{outline:3px solid #38bdf8;outline-offset:4px}
 .short-films-back{display:block;width:100%;margin:0 0 22px;padding:14px;border:1px solid #47739a;border-radius:10px;background:#102b49;color:#fff;font-weight:800;cursor:pointer}
+.short-films-open-cta{display:block;width:100%;margin:22px auto 28px;padding:17px 14px;border:0;border-radius:10px;background:#138044;color:#fff;font-size:18px;font-weight:900;cursor:pointer;box-shadow:0 6px 18px #0004}
+.short-films-open-cta:active{transform:scale(.99)}
+.short-films-open-cta:focus-visible{outline:3px solid #38bdf8;outline-offset:4px}
 #shortFilmsInside[hidden]{display:none}
 .short-films-banner{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;transition:transform .2s}
 .short-films-banner-link:active .short-films-banner{transform:scale(1.01)}
@@ -234,17 +239,18 @@ footer strong{color:#fff}
  if(!filmId){
   const shortRoot=document.getElementById('shortFilmCatalog');
   const shortInside=document.getElementById('shortFilmsInside');
-  const openShort=document.getElementById('openShortFilms');
+  const openShortButtons=[document.getElementById('openShortFilms'),document.getElementById('openShortFilmsBanner')];
   const closeShort=document.getElementById('closeShortFilms');
-  openShort.addEventListener('click',()=>{
+  const openShortFolder=()=>{
    shortInside.hidden=false;
-   openShort.setAttribute('aria-expanded','true');
+   openShortButtons.forEach(button=>button.setAttribute('aria-expanded','true'));
    shortInside.scrollIntoView({behavior:'smooth',block:'start'});
-  });
+  };
+  openShortButtons.forEach(button=>button.addEventListener('click',openShortFolder));
   closeShort.addEventListener('click',()=>{
    shortInside.hidden=true;
-   openShort.setAttribute('aria-expanded','false');
-   openShort.scrollIntoView({behavior:'smooth',block:'center'});
+   openShortButtons.forEach(button=>button.setAttribute('aria-expanded','false'));
+   document.getElementById('openShortFilms').scrollIntoView({behavior:'smooth',block:'center'});
   });
   try{
    const response=await fetch('/api/films/shorts',{cache:'no-store'}),data=await response.json();
