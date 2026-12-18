@@ -784,6 +784,20 @@ nav a{
       style="width:100%; max-width:700px; display:block; margin:auto; border-radius:16px;"
     >
   </div>
+  <script>
+    (async function loadFaithBanner() {
+      try {
+        const response = await fetch('/api/faith/banner', { cache: 'no-store' });
+        const data = await response.json();
+        if (response.ok && data.exists && data.image_url) {
+          const poster = document.getElementById('faithPoster');
+          if (poster) poster.src = data.image_url + '?v=' + encodeURIComponent(data.updated || Date.now());
+        }
+      } catch (error) {
+        console.warn('Faith banner load failed; showing default poster.');
+      }
+    })();
+  </script>
   
 <!-- NYG SHUHUDA / TESTIMONIES -->
 <div id="nyg-testimonies" style="width:80%;max-width:100%;margin:20px 0;box-sizing:border-box;color:white;text-align:left;">
