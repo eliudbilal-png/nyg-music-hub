@@ -419,6 +419,22 @@
     <hr>
 
 </div></details>
+<details class="admin-accordion" id="faithBannerAdmin"><summary>BANGO LA IMANI — FAITH</summary><div class="admin-accordion-content">
+  <h3>BANGO LA IMANI / FAITH BANNER</h3>
+  <p>Pakia bango moja kwa moja kutoka Gallery au Files ya simu. Bango hili litaonekana kwenye ukurasa wa IMANI, juu ya SHUHUDA / TESTIMONIES.</p>
+  <form id="faithBannerForm">
+    <label for="faithBannerFile">CHAGUA BANGO KWENYE SIMU</label>
+    <input id="faithBannerFile" type="file" accept="image/jpeg,image/png,image/webp" required>
+    <p>JPG, PNG au WEBP — ukubwa usiozidi MB 5.</p>
+    <div id="faithBannerPreview" style="margin:12px 0;padding:10px;background:#071323;border:1px solid #416a95;border-radius:9px;">
+      <p>Bango la sasa litapakiwa hapa.</p>
+    </div>
+    <button type="submit" id="uploadFaithBannerButton">PAKIA BANGO LA IMANI</button>
+    <button type="button" id="deleteFaithBannerButton" style="background:#991b1b;">ONDOA BANGO LILILOPAKIWA</button>
+    <p id="faithBannerMessage" role="status" aria-live="polite"></p>
+  </form>
+  <hr>
+</div></details>
 <details class="admin-accordion"><summary>SHUHUDA</summary><div class="admin-accordion-content">
     <h3>SHUHUDA</h3>
     <p>Shuhuda za sauti na maoni.</p>
@@ -471,7 +487,79 @@
     dashboard.hidden = !authenticated;
     code.value = '';
     message.textContent = '';
-    if (authenticated) { loadPuzzleSettings(); loadFilmsAdminList(); loadFilmOrdersAdminList(); loadShortFilmsAdmin(); }
+    if (authenticated) { loadPuzzleSettings(); loadFilmsAdminList(); loadFilmOrdersAdminList(); loadShortFilmsAdmin(); loadFaithBannerAdmin(); }
+  }
+
+  async function loadFaithBannerAdmin() {
+    const preview = document.getElementById('faithBannerPreview');
+    const status = document.getElementById('faithBannerMessage');
+    try {
+      const response = await fetch('/api/faith/banner', { credentials: 'same-origin', cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Imeshindikana kusoma bango.');
+      preview.replaceChildren();
+      if (data.exists) {
+        const image = document.createElement('img');
+        image.src = data.image_url + '?v=' + encodeURIComponent(data.updated || Date.now());
+        image.alt = 'Bango la Imani lililopo';
+        image.style.cssText = 'display:block;width:100%;height:auto;max-height:360px;object-fit:contain;border-radius:8px;';
+        preview.appendChild(image);
+        status.textContent = 'Bango la sasa limehifadhiwa. Ukipakia jipya, litachukua nafasi ya hili.';
+      } else {
+        preview.textContent = 'Bado hakuna bango lililopakiwa kupitia Admin Center.';
+        status.textContent = '';
+      }
+    } catch (error) {
+      status.textContent = error.message || 'Imeshindikana kusoma bango.';
+    }
+  }
+
+  const faithBannerForm = document.getElementById('faithBannerForm');
+  if (faithBannerForm) {
+    faithBannerForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const file = document.getElementById('faithBannerFile').files[0];
+      const button = document.getElementById('uploadFaithBannerButton');
+      const status = document.getElementById('faithBannerMessage');
+      if (!file) { status.textContent = 'Chagua picha kwanza.'; return; }
+      if (!['image/jpeg','image/png','image/webp'].includes(file.type)) { status.textContent = 'Chagua JPG, PNG au WEBP.'; return; }
+      if (file.size > 5 * 1024 * 1024) { status.textContent = 'Picha isizidi MB 5.'; return; }
+      const payload = new FormData();
+      payload.set('image', file);
+      button.disabled = true;
+      status.textContent = 'Inapakia bango...';
+      try {
+        const response = await fetch('/api/faith/banner', {
+          method: 'POST', credentials: 'same-origin', body: payload
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data.success !== true) throw new Error(data.error || 'Imeshindikana kupakia bango.');
+        document.getElementById('faithBannerFile').value = '';
+        status.textContent = 'Bango limepakiwa kikamilifu na sasa linaonekana kwenye ukurasa wa IMANI.';
+        await loadFaithBannerAdmin();
+      } catch (error) {
+        status.textContent = error.message || 'Hitilafu ya kupakia bango.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+    document.getElementById('deleteFaithBannerButton').addEventListener('click', async () => {
+      if (!confirm('Unataka kuondoa bango lililopakiwa? Bango la awali la tovuti litaonekana tena.')) return;
+      const button = document.getElementById('deleteFaithBannerButton');
+      const status = document.getElementById('faithBannerMessage');
+      button.disabled = true;
+      try {
+        const response = await fetch('/api/faith/banner', { method: 'DELETE', credentials: 'same-origin' });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data.success !== true) throw new Error(data.error || 'Imeshindikana kuondoa bango.');
+        status.textContent = 'Bango lililopakiwa limeondolewa.';
+        await loadFaithBannerAdmin();
+      } catch (error) {
+        status.textContent = error.message || 'Hitilafu imetokea.';
+      } finally {
+        button.disabled = false;
+      }
+    });
   }
 
   async function loadPuzzleSettings() {
