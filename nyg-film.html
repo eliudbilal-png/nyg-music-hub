@@ -268,13 +268,31 @@ main{padding:22px 14px 42px}
   if(paidInside)paidInside.hidden=false;
  }
  if(params.get('folder')==='paid')document.body.classList.add('paid-folder-page');
+ const imageUrl=value=>{
+  const raw=String(value??'').trim();
+  if(!raw)return '';
+  try{
+   const url=new URL(raw,location.origin);
+   if((url.hostname==='github.com'||url.hostname==='www.github.com')&&url.pathname.includes('/blob/')){
+    const parts=url.pathname.split('/');
+    const blobIndex=parts.indexOf('blob');
+    if(blobIndex>1&&parts[blobIndex+1]){
+     url.hostname='raw.githubusercontent.com';
+     url.pathname='/'+parts.slice(1,blobIndex).concat(parts.slice(blobIndex+1)).join('/');
+     url.search='';
+     url.hash='';
+    }
+   }
+   return url.href;
+  }catch(error){return raw;}
+ };
  const streamFrame=id=>'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/'+encodeURIComponent(id)+'/iframe';
  const streamThumb=id=>'https://customer-lp8uxmrb4fg8a1qi.cloudflarestream.com/'+encodeURIComponent(id)+'/thumbnails/thumbnail.jpg';
  const formatPrice=value=>'TSh '+Number(value).toLocaleString('en-US');
  function showCatalog(films){
   root.innerHTML=films.map(f=>{
    const title=escapeHtml(f.title);
-   return '<a class="film-card" href="/nyg-film.html?id='+encodeURIComponent(f.id)+'" style="display:block;color:inherit;text-decoration:none"><img src="'+escapeHtml(f.cover_url)+'" alt="Poster ya '+title+'" loading="lazy"><div class="film-info"><h3>'+title+'</h3><span class="order-link">FUNGUA FILAMU</span></div></a>';
+   return '<a class="film-card" href="/nyg-film.html?id='+encodeURIComponent(f.id)+'" style="display:block;color:inherit;text-decoration:none"><img src="'+escapeHtml(imageUrl(f.cover_url))+'" alt="Poster ya '+title+'" loading="lazy"><div class="film-info"><h3>'+title+'</h3><span class="order-link">FUNGUA FILAMU</span></div></a>';
   }).join('');
  }
  function showFilm(f){
@@ -285,7 +303,7 @@ main{padding:22px 14px 42px}
   const previewIds=[f.preview_1_url,f.preview_2_url,f.preview_3_url].filter(Boolean);
   const clips=previewIds.map((id,i)=>'<div class="clip-item"><button type="button" class="clip-open" data-stream-id="'+escapeHtml(id)+'" data-clip-number="'+(i+1)+'"><img class="clip-thumb" src="'+streamThumb(id)+'" alt="Thumbnail ya kipande cha bure '+(i+1)+'" loading="lazy"><span class="clip-play">▶</span><span class="clip-caption">KIPANDE CHA BURE '+(i+1)+'</span></button><button type="button" class="clip-share" data-clip-number="'+(i+1)+'" data-thumb="'+escapeHtml(streamThumb(id))+'" data-share-url="'+escapeHtml(location.origin+'/nyg-film.html?id='+encodeURIComponent(f.id)+'&clip='+(i+1))+'">↗ SHARE KIPANDE CHA BURE '+(i+1)+'</button></div>').join('');
   const shareUrl=location.origin+'/nyg-film.html?id='+encodeURIComponent(f.id);
-  root.innerHTML='<article class="film-detail"><img class="detail-cover" src="'+escapeHtml(f.cover_url)+'" alt="Cover ya '+title+'"><div class="clip-list">'+clips+'</div><a class="back detail-back" href="/nyg-film.html?folder=paid">← RUDI KWENYE FILAMU ZOTE</a></article>';
+  root.innerHTML='<article class="film-detail"><img class="detail-cover" src="'+escapeHtml(imageUrl(f.cover_url))+'" alt="Cover ya '+title+'"><div class="clip-list">'+clips+'</div><a class="back detail-back" href="/nyg-film.html?folder=paid">← RUDI KWENYE FILAMU ZOTE</a></article>';
   const modal=document.createElement('div');
   modal.className='clip-modal';
   modal.innerHTML='<div class="clip-modal-panel" role="dialog" aria-modal="true" aria-label="Kipande cha bure"><button class="clip-close" type="button" aria-label="Funga">×</button><div class="clip-player-wrap"><iframe class="clip-player" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowfullscreen title="Kipande cha bure"></iframe></div><button class="watch-more" type="button">WATCH MORE — ONA BEI YA SEASON</button><div class="purchase-panel" hidden><p class="film-price">BEI YA FILAMU KAMILI: '+formatPrice(f.price_tsh)+'</p><form class="film-order-form" id="filmOrderForm" data-film-id="'+Number(f.id)+'"><label>WEKA JINA LAKO</label><input name="customer_name" type="text" maxlength="120" required placeholder="WEKA JINA LAKO"><label>WEKA NAMBA YAKO YA WHATSAPP</label><input name="customer_phone" type="tel" maxlength="20" required placeholder="WEKA NAMBA YAKO YA WHATSAPP"><button class="order-link" type="submit">AGIZA KUPITIA WHATSAPP</button><p class="order-status" role="status"></p></form></div></div>';
@@ -403,7 +421,7 @@ main{padding:22px 14px 42px}
    if(!shorts.length)shortRoot.innerHTML='<div class="empty"><div class="empty-mark">🎞️</div><h3>SHORT FILMS ZINAANDAALIWA</h3><p>Filamu fupi za bure zitaonekana hapa hivi karibuni.</p></div>';
    else{
     const requestedShortId=Number(params.get('short')||0);
-   shortRoot.innerHTML=shorts.map(s=>'<article class="short-film-card" id="short-film-'+Number(s.id)+'"><img src="'+escapeHtml(s.cover_url)+'" alt="'+escapeHtml(s.title)+'" loading="lazy"><div class="short-film-info"><span class="short-film-category">'+(s.category==='comedy'?'COMEDY':'SERIOUS / DRAMA')+'</span><h3>'+escapeHtml(s.title)+'</h3><p>'+escapeHtml(s.description||'')+'</p><button class="short-film-play" type="button" data-video="'+escapeHtml(s.video_id)+'" data-title="'+escapeHtml(s.title)+'">▶ TAZAMA BURE</button><button class="short-film-share" type="button" data-id="'+Number(s.id)+'" data-title="'+escapeHtml(s.title)+'" data-cover="'+escapeHtml(s.cover_url)+'" data-description="'+escapeHtml(s.description||'')+'">↗ SHARE FILAMU</button></div></article>').join('');
+   shortRoot.innerHTML=shorts.map(s=>'<article class="short-film-card" id="short-film-'+Number(s.id)+'"><img src="'+escapeHtml(imageUrl(s.cover_url))+'" alt="'+escapeHtml(s.title)+'" loading="lazy"><div class="short-film-info"><span class="short-film-category">'+(s.category==='comedy'?'COMEDY':'SERIOUS / DRAMA')+'</span><h3>'+escapeHtml(s.title)+'</h3><p>'+escapeHtml(s.description||'')+'</p><button class="short-film-play" type="button" data-video="'+escapeHtml(s.video_id)+'" data-title="'+escapeHtml(s.title)+'">▶ TAZAMA BURE</button><button class="short-film-share" type="button" data-id="'+Number(s.id)+'" data-title="'+escapeHtml(s.title)+'" data-cover="'+escapeHtml(imageUrl(s.cover_url))+'" data-description="'+escapeHtml(s.description||'')+'">↗ SHARE FILAMU</button></div></article>').join('');
    if(requestedShortId){const target=document.getElementById('short-film-'+requestedShortId);if(target){target.classList.add('short-film-highlight');setTimeout(()=>target.scrollIntoView({behavior:'smooth',block:'start'}),250);}}
    shortRoot.querySelectorAll('.short-film-share').forEach(button=>button.addEventListener('click',async()=>{
     const shareUrl=new URL('/nyg-film.html?short='+encodeURIComponent(button.dataset.id),location.origin).href;
