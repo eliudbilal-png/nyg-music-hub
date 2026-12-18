@@ -855,6 +855,78 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method;
+
+    // NYG FAITH BANNER — public display and authenticated admin management.
+    const faithBannerKey = 'faith/banner/current';
+    if (path === '/api/faith/banner' && method === 'GET') {
+      if (!env.EVENTS_BUCKET) return reply({ error: 'Hifadhi ya picha haijaunganishwa.' }, 503);
+      try {
+        const object = await env.EVENTS_BUCKET.head(faithBannerKey);
+        return reply({
+          success: true,
+          exists: Boolean(object),
+          image_url: object ? '/api/faith/banner/image' : null,
+          updated: object?.uploaded ? object.uploaded.toISOString() : null
+        }, 200, { 'Cache-Control': 'no-store' });
+      } catch (error) {
+        console.error('Faith banner metadata error:', error);
+        return reply({ error: 'Imeshindikana kusoma bango.' }, 500);
+      }
+    }
+
+    if (path === '/api/faith/banner/image' && method === 'GET') {
+      if (!env.EVENTS_BUCKET) return reply({ error: 'Hifadhi ya picha haijaunganishwa.' }, 503);
+      try {
+        const object = await env.EVENTS_BUCKET.get(faithBannerKey);
+        if (!object) return reply({ error: 'Bango halijapakiwa.' }, 404);
+        const headers = new Headers();
+        object.writeHttpMetadata(headers);
+        headers.set('Content-Type', object.httpMetadata?.contentType || 'image/jpeg');
+        headers.set('Cache-Control', 'no-store, max-age=0');
+        headers.set('X-Content-Type-Options', 'nosniff');
+        return new Response(object.body, { status: 200, headers });
+      } catch (error) {
+        console.error('Faith banner image error:', error);
+        return reply({ error: 'Imeshindikana kufungua bango.' }, 500);
+      }
+    }
+
+    if (path === '/api/faith/banner' && method === 'POST') {
+      if (!(await sessionValid(request, env))) return reply({ error: 'Tafadhali ingia kama admin.' }, 401);
+      if (!sameOrigin(request, url)) return reply({ error: 'Forbidden origin' }, 403);
+      if (!env.EVENTS_BUCKET) return reply({ error: 'Hifadhi ya picha haijaunganishwa.' }, 503);
+      const length = Number(request.headers.get('content-length') || 0);
+      if (length > 6 * 1024 * 1024) return reply({ error: 'Picha isizidi MB 5.' }, 413);
+      try {
+        const formData = await request.formData();
+        const file = formData.get('image');
+        const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+        if (!file || typeof file === 'string' || !allowed.includes(file.type) || !file.size || file.size > 5 * 1024 * 1024) {
+          return reply({ error: 'Chagua picha ya JPG, PNG au WEBP isiyozidi MB 5.' }, 400);
+        }
+        await env.EVENTS_BUCKET.put(faithBannerKey, await file.arrayBuffer(), {
+          httpMetadata: { contentType: file.type, cacheControl: 'no-cache' },
+          customMetadata: { originalName: String(file.name || 'faith-banner').slice(0, 120) }
+        });
+        return reply({ success: true, message: 'Bango limehifadhiwa.' }, 201, { 'Cache-Control': 'no-store' });
+      } catch (error) {
+        console.error('Faith banner upload error:', error);
+        return reply({ error: 'Imeshindikana kuhifadhi bango.' }, 500);
+      }
+    }
+
+    if (path === '/api/faith/banner' && method === 'DELETE') {
+      if (!(await sessionValid(request, env))) return reply({ error: 'Tafadhali ingia kama admin.' }, 401);
+      if (!sameOrigin(request, url)) return reply({ error: 'Forbidden origin' }, 403);
+      if (!env.EVENTS_BUCKET) return reply({ error: 'Hifadhi ya picha haijaunganishwa.' }, 503);
+      try {
+        await env.EVENTS_BUCKET.delete(faithBannerKey);
+        return reply({ success: true }, 200, { 'Cache-Control': 'no-store' });
+      } catch (error) {
+        console.error('Faith banner delete error:', error);
+        return reply({ error: 'Imeshindikana kuondoa bango.' }, 500);
+      }
+    }
         const memberAuthResponse =
       await handleMemberAuth(request, env, url, path, method);
     if (memberAuthResponse) return memberAuthResponse;
